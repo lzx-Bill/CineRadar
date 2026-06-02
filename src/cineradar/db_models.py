@@ -20,6 +20,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -38,6 +39,33 @@ class Content(Base):
         Index("ix_content_type", "type"),
         Index("ix_content_release_date", "release_date"),
         Index("ix_content_signature", "signature"),
+        # 跨源 ID 列上的部分唯一索引(SQLite / Postgres 通用):
+        # 当列非空时,值必须唯一;为 NULL 时允许多行。
+        # 避免应用层去重失败时数据脏。
+        Index(
+            "uq_content_tmdb_id",
+            "tmdb_id",
+            unique=True,
+            sqlite_where=text("tmdb_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_content_tvdb_id",
+            "tvdb_id",
+            unique=True,
+            sqlite_where=text("tvdb_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_content_anilist_id",
+            "anilist_id",
+            unique=True,
+            sqlite_where=text("anilist_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_content_imdb_id",
+            "imdb_id",
+            unique=True,
+            sqlite_where=text("imdb_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -59,10 +87,11 @@ class Content(Base):
     signature: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     # 跨源 ID(便于多源合并)
-    tmdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    tvdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    anilist_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
-    imdb_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    # 这些列上有 partial unique index(见 __table_args__),同时充当查询索引。
+    tmdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tvdb_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    anilist_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    imdb_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     first_seen_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.current_timestamp(), nullable=False
