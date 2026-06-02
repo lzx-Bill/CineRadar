@@ -28,13 +28,17 @@ def test_imports() -> None:
     assert notifier_base is not None
 
 
-def test_list_sources_empty() -> None:
-    # 没有注册任何 source
-    assert list_sources() == []
+def test_list_sources_returns_list() -> None:
+    # 至少返回一个 list(其他 source 任务可能注册了具体实现)
+    assert isinstance(list_sources(), list)
 
 
-def test_list_notifiers_empty() -> None:
-    assert list_notifiers() == []
+def test_list_notifiers_includes_telegram() -> None:
+    # telegram 通知渠道在子模块里通过 @register_notifier 注册,
+    # 当 notifiers.telegram 被加载后应在列表中。
+    from cineradar.notifiers import telegram  # noqa: F401  触发注册
+
+    assert "telegram" in list_notifiers()
 
 
 def test_cli_version() -> None:

@@ -7,7 +7,7 @@
 - ``init-db``            初始化数据库
 - ``run-once``           单次拉取(占位,具体逻辑由 Phase 1 后续模块补)
 - ``serve``              启动调度器(占位)
-- ``test-notify``        发送测试通知(占位)
+- ``test-notify``        发送测试通知(支持已实现 ``test_send`` 的渠道)
 """
 
 from __future__ import annotations
@@ -21,7 +21,9 @@ import click
 from cineradar import __version__
 from cineradar.config import load_config
 from cineradar.db import create_all, init_engine
-from cineradar.notifiers.base import list_notifiers
+from cineradar.exceptions import NotifierError
+from cineradar.notifiers import telegram as _telegram  # noqa: F401  触发 register_notifier
+from cineradar.notifiers.base import get_notifier, list_notifiers
 from cineradar.sources.base import list_sources
 
 
@@ -91,9 +93,60 @@ def serve_cmd() -> None:
 @main.command("test-notify")
 @click.option("--notifier", required=True, help="通知渠道名称")
 def test_notify_cmd(notifier: str) -> None:
-    """发送一条测试通知。"""
-    click.echo(f"[test-notify] notifier={notifier}")
-    click.echo("⚠ 此命令的完整实现由对应 notifier 任务负责。")
+    """发送一条测试通知。
+
+    退出码:
+    - 0: 至少一个 chat 发送成功
+    - 1: 通知渠道名未知
+    - 2: 配置缺失
+    - 3: 运行时异常
+    - 4: 全部 chat 发送失败
+    """
+    # 1) 查注册表
+    try:
+        cls = get_notifier(notifier)
+    except NotifierError as e:
+        click.echo(f"[ERROR] {e}", err=True)
+        sys.exit(1)
+
+    # 2) 尝试实例化(配置缺失会抛 NotifierError)
+    try:
+        instance: Any = cls()
+    except NotifierError as e:
+        click.echo(f"[ERROR] 配置缺失:{e}", err=True)
+        click.echo(
+            "  提示:请在 .env 中设置对应环境变量(参考 .env.example)。",
+            err=True,
+        )
+        sys.exit(2)
+
+    # 3) 该渠道是否实现了 test_send
+    test_send = getattr(instance, "test_send", None)
+    if test_send is None:
+        click.echo(f"[WARN] notifier {notifier!r} 未实现 test_send,跳过发送。")
+        sys.exit(0)
+
+    # 4) 实际发送
+    async def _run() -> bool:
+        try:
+            return await test_send()
+        finally:
+            aclose = getattr(instance, "aclose", None)
+            if aclose is not None:
+                await aclose()
+
+    try:
+        ok = asyncio.run(_run())
+    except Exception as e:  # noqa: BLE001  CLI 边界,统一兜底
+        click.echo(f"[ERROR] 发送异常: {e}", err=True)
+        sys.exit(3)
+
+    if ok:
+        click.echo(f"[OK] 已通过 {notifier} 发送测试消息。")
+        sys.exit(0)
+    else:
+        click.echo(f"[FAIL] {notifier} 发送失败(详见日志)。", err=True)
+        sys.exit(4)
 
 
 if __name__ == "__main__":
