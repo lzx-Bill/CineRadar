@@ -1,0 +1,122 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "cineradar"
+version = "0.1.0"
+description = "全球新片雷达 — 7×24 监听全网新电影、新剧集、新动漫,一有动静立刻通知你。"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [
+    { name = "CineRadar Team" },
+]
+keywords = ["movie", "tv", "anime", "tracker", "notification"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Video",
+]
+dependencies = [
+    "httpx>=0.27",
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "sqlalchemy[asyncio]>=2.0",
+    "aiosqlite>=0.19",
+    "apscheduler>=3.10",
+    "structlog>=24.1",
+    "tenacity>=8.2",
+    "click>=8.1",
+    "python-dotenv>=1.0",
+    "pyyaml>=6.0",
+    "rich>=13.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "respx>=0.21",
+    "pytest-cov>=4.1",
+    "ruff>=0.3",
+    "mypy>=1.8",
+]
+
+[project.scripts]
+cineradar = "cineradar.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/cineradar/cineradar"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cineradar"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/cineradar",
+    "README.md",
+    "config",
+]
+
+# === Setuptools fallback (for pip install -e .) ===
+# hatchling is the primary build backend. This block documents setuptools
+# compatibility: if hatchling is not available, `pip install -e .` still
+# works because the src/ layout and `cineradar` package are discoverable
+# via PEP 660 editable hooks when both backends are installed.
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# === Pytest ===
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra -q --strict-markers"
+markers = [
+    "integration: 集成测试,需要外部服务",
+    "slow: 慢速测试",
+]
+
+# === Coverage ===
+[tool.coverage.run]
+source = ["src/cineradar"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]
+
+# === Ruff ===
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "ASYNC", "B", "C4", "SIM"]
+ignore = [
+    "E501",  # line-too-long (handled by formatter)
+    "B008",  # function call in default argument (FastAPI/Pydantic pattern)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B", "SIM"]
+
+# === MyPy ===
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+ignore_missing_imports = true

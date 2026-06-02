@@ -1,0 +1,15 @@
+"""CineRadar 数据源包。
+
+新增数据源时,在本目录下添加模块,使用 ``@register_source`` 装饰器,
+然后在 ``__init__`` 末尾 import 一下以触发注册。
+"""
+
+from cineradar.sources import base  # noqa: F401
+from cineradar.sources.base import (  # noqa: F401
+    SourceBase,
+    get_source,
+    list_sources,
+    register_source,
+)
+
+__all__ = ["base", "SourceBase", "get_source", "list_sources", "register_source"]

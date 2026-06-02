@@ -1,0 +1,83 @@
+# ===========================================
+# CineRadar 默认配置
+# 可通过环境变量覆盖 (见 .env.example),也可以创建
+# config/local.yaml 在此基础上叠加覆盖。
+# ===========================================
+
+app:
+  name: cineradar
+  version: 0.1.0
+  timezone: Asia/Shanghai
+  log_level: INFO
+  log_format: console  # console | json
+
+database:
+  # 默认使用 SQLite,部署时可改为 PostgreSQL 等
+  url: sqlite+aiosqlite:///./data/cineradar.db
+  echo: false
+  pool_size: 5
+  max_overflow: 10
+
+# 数据源配置:每个 source 启停、调度频率、自身参数
+sources:
+  tmdb:
+    enabled: false
+    type: movie
+    schedule: "0 8 * * *"        # 每天 08:00 拉取
+    api_key_env: TMDB_API_KEY
+    options:
+      region: CN
+      language: zh-CN
+      include_adult: false
+  tvdb:
+    enabled: false
+    type: tv
+    schedule: "0 9 * * *"
+    api_key_env: TVDB_API_KEY
+    options: {}
+  anilist:
+    enabled: false
+    type: anime
+    schedule: "0 10 * * *"
+    token_env: ANILIST_TOKEN
+    options:
+      status: RELEASING
+  trakt:
+    enabled: false
+    type: movie
+    schedule: "0 11 * * *"
+    options: {}
+  rss:
+    enabled: false
+    type: movie
+    schedule: "0 */4 * * *"       # 每 4 小时
+    options:
+      feeds: []
+
+# 通知渠道配置
+notifiers:
+  telegram:
+    enabled: false
+    bot_token_env: TELEGRAM_BOT_TOKEN
+    chat_id_env: TELEGRAM_CHAT_ID
+  feishu:
+    enabled: false
+    webhook_url_env: FEISHU_WEBHOOK_URL
+  discord:
+    enabled: false
+    webhook_url_env: DISCORD_WEBHOOK_URL
+  email:
+    enabled: false
+    smtp_host_env: SMTP_HOST
+    smtp_port_env: SMTP_PORT
+    smtp_user_env: SMTP_USERNAME
+    smtp_pass_env: SMTP_PASSWORD
+    from_env: SMTP_FROM
+    to_env: SMTP_TO
+
+# 调度器配置
+scheduler:
+  timezone: Asia/Shanghai
+  max_workers: 4
+  coalesce: true
+  misfire_grace_time: 300
