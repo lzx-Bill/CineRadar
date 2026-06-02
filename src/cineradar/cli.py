@@ -25,10 +25,14 @@ from cineradar.dedup import Deduplicator
 from cineradar.exceptions import NotifierError, SourceError
 from cineradar.logger import configure_logging, get_logger
 from cineradar.notifiers import console as _console  # noqa: F401  触发 ConsoleNotifier 注册
+from cineradar.notifiers import email as _email  # noqa: F401  触发 EmailNotifier 注册
+from cineradar.notifiers import feishu as _feishu  # noqa: F401  触发 FeishuNotifier 注册
 from cineradar.notifiers import telegram as _telegram  # noqa: F401  触发 register_notifier
 from cineradar.notifiers.base import get_notifier, list_notifiers
 from cineradar.pipeline import ContentPipeline, FixtureSource
 from cineradar.sources import tmdb as _tmdb_src  # noqa: F401  触发 register_source
+from cineradar.sources import anilist as _anilist_src  # noqa: F401  触发 register_source
+from cineradar.sources import tvdb as _tvdb_src  # noqa: F401  触发 register_source
 from cineradar.sources.base import get_source, list_sources
 
 
@@ -80,7 +84,11 @@ def init_db_cmd() -> None:
 
 
 @main.command("run-once")
-@click.option("--source", required=True, help="数据源名称(已注册的,如 tmdb / tmdb_fixture)")
+@click.option(
+    "--source",
+    required=True,
+    help="数据源名称(已注册的,如 tmdb / tvdb / anilist / tmdb_fixture)",
+)
 @click.option("--notifier", "notifiers", multiple=True, help="通知渠道名称(可多次指定)")
 @click.option(
     "--region",
@@ -94,6 +102,13 @@ def init_db_cmd() -> None:
     help="TMDB 返回字段语言",
 )
 @click.option(
+    "--days-back",
+    default=1,
+    show_default=True,
+    type=click.IntRange(min=1),
+    help="拉过去 N 天内的更新(主要影响 TVDB;默认 1 = 24h)",
+)
+@click.option(
     "--mock-data",
     is_flag=True,
     help="用 fixture 数据跑(无 API key 也能演示;会自动切到 tmdb_fixture,自动建表)",
@@ -103,6 +118,7 @@ def run_once_cmd(
     notifiers: tuple[str, ...],
     region: str | None,
     language: str,
+    days_back: int,
     mock_data: bool,
 ) -> None:
     """单次拉取并通知(走 ContentPipeline:fetch → dedup → notify)。"""
@@ -146,6 +162,10 @@ def run_once_cmd(
                 src: Any = TMDBMovieSource(
                     config={"options": {"region": region, "language": language}}
                 )
+            elif effective_source == "tvdb":
+                from cineradar.sources.tvdb import TVDBShowSource
+
+                src = TVDBShowSource.from_env(days_back=days_back)
             elif effective_source == "tmdb_fixture":
                 # 默认 fixture 路径(cli 不必传)
                 src = src_cls()  # FixtureSource() 用默认路径
@@ -178,16 +198,37 @@ def run_once_cmd(
 
         # 4) 组装 pipeline
         dedup = Deduplicator(factory)
+        # 4a) 加载订阅规则(失败时降级为不过滤,不阻塞 run-once)
+        from cineradar.config import _find_config_dir  # noqa: PLC0415
+        from cineradar.subscriptions import SubscriptionEngine  # noqa: PLC0415
+
+        sub_engine: SubscriptionEngine | None = None
+        if cfg.subscriptions.enabled:
+            cfg_dir = _find_config_dir()
+            sub_path = cfg_dir / cfg.subscriptions.config_path
+            try:
+                sub_engine = SubscriptionEngine.from_config_file(sub_path)
+            except FileNotFoundError:
+                click.echo(
+                    f"[WARN] 订阅规则文件不存在: {sub_path},跳过过滤。",
+                    err=True,
+                )
+            except Exception as e:  # noqa: BLE001
+                click.echo(
+                    f"[WARN] 加载订阅规则失败: {e},跳过过滤。",
+                    err=True,
+                )
         pipeline = ContentPipeline(
             source=src,
             notifiers=notifier_objs,
             deduplicator=dedup,
             db_session_factory=factory,
+            subscription_engine=sub_engine,
         )
 
         click.echo(
             f"[run-once] source={effective_source} notifiers={list(notifiers)} "
-            f"region={region!r} language={language!r} mock={mock_data}"
+            f"region={region!r} language={language!r} days_back={days_back} mock={mock_data}"
         )
 
         # 5) 运行(异常隔离在 pipeline.run() 内部)
