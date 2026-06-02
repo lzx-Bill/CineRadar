@@ -1,0 +1,2 @@
+# 空的订阅规则 — 用于测试 CLI 的 --subscriptions 覆盖
+subscriptions: []

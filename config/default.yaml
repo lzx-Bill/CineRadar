@@ -19,9 +19,13 @@ database:
   max_overflow: 10
 
 # 数据源配置:每个 source 启停、调度频率、自身参数
+# 注:Phase 2 集成后,默认所有 source 都 enabled=true,这样
+# ``python -m cineradar run-once --source all --mock-data`` 能直接跑。
+# 真实使用时(如 CI / 容器),在 config/local.yaml 里把没 API key 的 source
+# 单独 disable;mock-data 模式下没 API key 也能跑通完整 pipeline。
 sources:
   tmdb:
-    enabled: false
+    enabled: true
     type: movie
     schedule: "0 8 * * *"        # 每天 08:00 拉取
     api_key_env: TMDB_API_KEY
@@ -30,7 +34,7 @@ sources:
       language: zh-CN
       include_adult: false
   tvdb:
-    enabled: false
+    enabled: true
     type: tv
     schedule: "0 9 * * *"
     api_key_env: TVDB_API_KEY
@@ -39,14 +43,14 @@ sources:
       update_type: episodes     # episodes / series
       max_series: 200           # 单次最多拉多少部剧详情(防 burst)
   anilist:
-    enabled: false
+    enabled: true
     type: anime
     schedule: "0 10 * * *"
     token_env: ANILIST_TOKEN
     options:
       status: RELEASING
   trakt:
-    enabled: false
+    enabled: true
     type: movie
     schedule: "0 11 * * *"
     options: {}
@@ -58,19 +62,20 @@ sources:
       feeds: []
 
 # 通知渠道配置
+# 同上:默认 enabled=true,使用方按需在 local.yaml 里关掉没配的。
 notifiers:
   telegram:
-    enabled: false
+    enabled: true
     bot_token_env: TELEGRAM_BOT_TOKEN
     chat_id_env: TELEGRAM_CHAT_ID
   feishu:
-    enabled: false
+    enabled: true
     webhook_url_env: FEISHU_WEBHOOK_URL
   discord:
-    enabled: false
+    enabled: true
     webhook_url_env: DISCORD_WEBHOOK_URL
   email:
-    enabled: false
+    enabled: true
     smtp_host_env: SMTP_HOST
     smtp_port_env: SMTP_PORT
     smtp_user_env: SMTP_USERNAME

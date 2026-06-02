@@ -1,0 +1,64 @@
+{
+  "comment": "CineRadar TVDB 集成测试 fixture — 3 部剧,覆盖订阅规则过滤场景。结构遵循 TVDB /series/{id}/extended 端点返回,见 src/cineradar/sources/tvdb.py 的 _to_content() 字段映射。",
+  "series": [
+    {
+      "id": 81189,
+      "name": "Breaking Bad",
+      "overview": "一名被确诊肺癌的高中化学老师沃尔特·怀特,为了给家人留一笔钱,开始利用自己的化学知识制造并贩卖冰毒。",
+      "firstAired": "2008-01-20",
+      "image": "/banners/posters/81189.jpg",
+      "banner": "/banners/fanart/81189.jpg",
+      "siteRating": 9.2,
+      "status": {"id": 3, "name": "Ended"},
+      "originalNetwork": {"id": 1, "name": "AMC"},
+      "genre": [
+        {"id": 18, "name": "Drama"},
+        {"id": 80, "name": "Crime"}
+      ],
+      "averageRuntime": 47,
+      "imdbId": "tt0903747",
+      "origin_country": ["US"],
+      "original_language": "en"
+    },
+    {
+      "id": 371980,
+      "name": "Severance",
+      "overview": "Mark 领导一支在 Lumon 公司的员工团队,这些员工接受了一种将工作记忆与个人记忆分开的手术。但当一个同事在办公室外失踪时,Mark 开始质疑自己的现实。",
+      "firstAired": "2022-02-17",
+      "image": "/banners/posters/371980.jpg",
+      "banner": "/banners/fanart/371980.jpg",
+      "siteRating": 8.7,
+      "status": {"id": 5, "name": "Continuing"},
+      "originalNetwork": {"id": 1, "name": "Apple TV+"},
+      "genre": [
+        {"id": 18, "name": "Drama"},
+        {"id": 9648, "name": "Mystery"},
+        {"id": 878, "name": "Science Fiction"}
+      ],
+      "averageRuntime": 50,
+      "imdbId": "tt11280740",
+      "origin_country": ["US"],
+      "original_language": "en"
+    },
+    {
+      "id": 272412,
+      "name": "Dark",
+      "overview": "一个德国小镇上,两个孩子的失踪揭开了一个跨越四代人的超自然时间旅行谜团。",
+      "firstAired": "2017-12-01",
+      "image": "/banners/posters/272412.jpg",
+      "banner": "/banners/fanart/272412.jpg",
+      "siteRating": 9.0,
+      "status": {"id": 3, "name": "Ended"},
+      "originalNetwork": {"id": 2, "name": "Netflix"},
+      "genre": [
+        {"id": 18, "name": "Drama"},
+        {"id": 9648, "name": "Mystery"},
+        {"id": 10765, "name": "Sci-Fi & Fantasy"}
+      ],
+      "averageRuntime": 53,
+      "imdbId": "tt5753856",
+      "origin_country": ["DE"],
+      "original_language": "de"
+    }
+  ]
+}

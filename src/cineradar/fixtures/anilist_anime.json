@@ -1,0 +1,84 @@
+{
+  "comment": "CineRadar AniList 集成测试 fixture — 3 部动漫,覆盖订阅规则过滤场景。结构遵循 AniList Page.media 数组中单条 media 对象,见 src/cineradar/sources/anilist.py 的 _to_content() 字段映射。",
+  "media": [
+    {
+      "id": 171018,
+      "title": {
+        "romaji": "Dandadan",
+        "english": "Dandadan",
+        "native": "ダンダダン"
+      },
+      "startDate": {"year": 2024, "month": 10, "day": 3},
+      "endDate": {"year": null, "month": null, "day": null},
+      "coverImage": {
+        "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx171018-lrmNxVjLkVAn.png",
+        "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx171018-lrmNxVjLkVAn.png",
+        "medium": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/small/bx171018-lrmNxVjLkVAn.png"
+      },
+      "averageScore": 86,
+      "description": "拥有灵异体质的高中女生绫濑桃,和坚信外星人存在的男同学高仓健,因一次意外决定联手追查都市传说的真相。",
+      "genres": ["Action", "Comedy", "Supernatural"],
+      "status": "RELEASING",
+      "episodes": 12,
+      "duration": 24,
+      "studios": {"nodes": [{"name": "Science SARU"}]},
+      "siteUrl": "https://anilist.co/anime/171018",
+      "countryOfOrigin": "JP",
+      "originalLanguage": "ja",
+      "origin_country": ["JP"],
+      "original_language": "ja"
+    },
+    {
+      "id": 166177,
+      "title": {
+        "romaji": "Re:Zero kara Hajimeru Isekai Seikatsu 3rd Season",
+        "english": "Re:ZERO -Starting Life in Another World- Season 3",
+        "native": "Re:ゼロから始める異世界生活 3rd season"
+      },
+      "startDate": {"year": 2024, "month": 10, "day": 2},
+      "endDate": {"year": null, "month": null, "day": null},
+      "coverImage": {
+        "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx166177-yzpBG6bM2lLC.png",
+        "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx166177-yzpBG6bM2lLC.png"
+      },
+      "averageScore": 88,
+      "description": "菜月昴在异世界鲁格尼卡王国陷入新一轮的死亡轮回,需要依靠\u201c死亡回归\u201d能力拯救重要的人。",
+      "genres": ["Action", "Drama", "Fantasy", "Thriller"],
+      "status": "RELEASING",
+      "episodes": 16,
+      "duration": 27,
+      "studios": {"nodes": [{"name": "White Fox"}]},
+      "siteUrl": "https://anilist.co/anime/166177",
+      "countryOfOrigin": "JP",
+      "originalLanguage": "ja",
+      "origin_country": ["JP"],
+      "original_language": "ja"
+    },
+    {
+      "id": 154587,
+      "title": {
+        "romaji": "Sousou no Frieren",
+        "english": "Frieren: Beyond Journey's End",
+        "native": "葬送のフリーレン"
+      },
+      "startDate": {"year": 2023, "month": 9, "day": 29},
+      "endDate": {"year": 2024, "month": 3, "day": 22},
+      "coverImage": {
+        "extraLarge": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/bx154587-oPoBe4LLRH2w.png",
+        "large": "https://s4.anilist.co/file/anilistcdn/media/anime/cover/medium/bx154587-oPoBe4LLRH2w.png"
+      },
+      "averageScore": 92,
+      "description": "千年精灵魔法使芙莉莲在勇者一行击败魔王后,踏上了理解人类情感的旅程,重新认识已逝故人。",
+      "genres": ["Adventure", "Drama", "Fantasy"],
+      "status": "FINISHED",
+      "episodes": 28,
+      "duration": 24,
+      "studios": {"nodes": [{"name": "Madhouse"}]},
+      "siteUrl": "https://anilist.co/anime/154587",
+      "countryOfOrigin": "JP",
+      "originalLanguage": "ja",
+      "origin_country": ["JP"],
+      "original_language": "ja"
+    }
+  ]
+}

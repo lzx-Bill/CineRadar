@@ -5,21 +5,25 @@
 本目录添加模块后,在此处 ``import`` 一下以触发注册。
 """
 
-from cineradar.notifiers import base  # noqa: F401
+from cineradar.notifiers import (
+    base,  # noqa: F401
+    console,  # noqa: F401  -- 触发 ConsoleNotifier 注册
+    email,  # noqa: F401  -- 触发 EmailNotifier 注册
+    feishu,  # noqa: F401  -- 触发 FeishuNotifier 注册
+    telegram,  # noqa: F401  -- 触发 TelegramNotifier 注册
+)
 from cineradar.notifiers.base import (  # noqa: F401
     NotifierBase,
     get_notifier,
     list_notifiers,
     register_notifier,
 )
-from cineradar.notifiers import console  # noqa: F401  -- 触发 ConsoleNotifier 注册
-from cineradar.notifiers import email  # noqa: F401  -- 触发 EmailNotifier 注册
-from cineradar.notifiers import telegram  # noqa: F401  -- 触发 TelegramNotifier 注册
 
 __all__ = [
     "base",
     "console",
     "email",
+    "feishu",
     "telegram",
     "NotifierBase",
     "get_notifier",
