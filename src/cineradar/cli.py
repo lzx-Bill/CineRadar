@@ -5,7 +5,7 @@
 - ``list-sources``       列出已注册的数据源
 - ``list-notifiers``     列出已注册的通知渠道
 - ``init-db``            初始化数据库
-- ``run-once``           单次拉取(占位,具体逻辑由 Phase 1 后续模块补)
+- ``run-once``           单次拉取(``tmdb`` 已可用,带 ``--region``/``--language``)
 - ``serve``              启动调度器(占位)
 - ``test-notify``        发送测试通知(支持已实现 ``test_send`` 的渠道)
 """
@@ -21,10 +21,15 @@ import click
 from cineradar import __version__
 from cineradar.config import load_config
 from cineradar.db import create_all, init_engine
-from cineradar.exceptions import NotifierError
+from cineradar.exceptions import CineRadarError
+from cineradar.logger import configure_logging, get_logger
 from cineradar.notifiers import telegram as _telegram  # noqa: F401  触发 register_notifier
 from cineradar.notifiers.base import get_notifier, list_notifiers
-from cineradar.sources.base import list_sources
+from cineradar.sources import tmdb as _tmdb_src  # noqa: F401  触发 register_source
+from cineradar.sources.base import get_source, list_sources
+
+
+_log = get_logger("cineradar.cli")
 
 
 def _echo_table(title: str, rows: list[str]) -> None:
@@ -72,16 +77,94 @@ def init_db_cmd() -> None:
 
 
 @main.command("run-once")
-@click.option("--source", required=True, help="数据源名称")
+@click.option("--source", required=True, help="数据源名称(已注册的)")
 @click.option("--notifier", "notifiers", multiple=True, help="通知渠道名称(可多次指定)")
+@click.option(
+    "--region",
+    default=None,
+    help="ISO 3166-1 国家码(影响 TMDB upcoming / now_playing)",
+)
+@click.option(
+    "--language",
+    default="zh-CN",
+    show_default=True,
+    help="TMDB 返回字段语言",
+)
 @click.option("--mock-data", is_flag=True, help="用 fixture 数据跑(无 API key 也能演示)")
-def run_once_cmd(source: str, notifiers: tuple[str, ...], mock_data: bool) -> None:
+def run_once_cmd(
+    source: str,
+    notifiers: tuple[str, ...],
+    region: str | None,
+    language: str,
+    mock_data: bool,
+) -> None:
     """单次拉取并通知。"""
-    click.echo(
-        f"[run-once] source={source} notifiers={list(notifiers)} mock={mock_data}"
-    )
-    click.echo("[WARN] 此命令的完整实现由 integration-mvp 任务负责(Phase 1)。")
-    sys.exit(2)
+    # 加载配置(主要是为了拿 log_level / log_format)
+    cfg = load_config()
+    configure_logging(level=cfg.app.log_level, fmt=cfg.app.log_format)
+
+    async def _run() -> None:
+        # 查注册表(未知源会抛 SourceError,我们包成干净错误信息)
+        try:
+            src_cls = get_source(source)
+        except CineRadarError as e:
+            click.echo(f"[ERROR] {e}", err=True)
+            sys.exit(2)
+            return
+
+        # mock 模式(给未来 integration-mvp 任务留口子):本任务只支持 tmdb 真跑
+        if mock_data:
+            click.echo(
+                "[WARN] --mock-data 暂未实现,请用真实数据源测试。", err=True
+            )
+            sys.exit(2)
+            return
+
+        # 构造 source(参数从 CLI 注入,覆盖 config 里的默认)
+        if source == "tmdb":
+            from cineradar.sources.tmdb import TMDBMovieSource
+
+            src = TMDBMovieSource(
+                config={"options": {"region": region, "language": language}}
+            )
+        else:
+            # 其他 source 走默认构造(目前还没有实现,会立刻报未知源)
+            src = src_cls()
+
+        click.echo(
+            f"[run-once] source={source} region={region!r} "
+            f"language={language!r} notifiers={list(notifiers)}"
+        )
+
+        try:
+            contents = await src.fetch()
+        except CineRadarError as e:
+            # 业务错误(缺 key、4xx、网络层失败)统一打干净消息,不暴露栈
+            click.echo(f"[ERROR] {e}", err=True)
+            sys.exit(2)
+            return
+        except Exception as e:  # noqa: BLE001
+            click.echo(f"[ERROR] 意外异常: {e}", err=True)
+            sys.exit(1)
+            return
+        finally:
+            close = getattr(src, "aclose", None)
+            if close is not None:
+                try:
+                    result = close()
+                    if asyncio.iscoroutine(result):
+                        await result
+                except Exception:  # noqa: BLE001
+                    pass
+
+        click.echo(f"[OK] 拉到 {len(contents)} 条内容:")
+        for c in contents[:10]:
+            year = f"({c.year})" if c.year else ""
+            click.echo(f"  - [{c.source}:{c.external_id}] {c.title} {year}")
+        if len(contents) > 10:
+            click.echo(f"  ... 还有 {len(contents) - 10} 条未显示")
+
+    asyncio.run(_run())
 
 
 @main.command("serve")

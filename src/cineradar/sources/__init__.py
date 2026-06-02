@@ -11,5 +11,6 @@ from cineradar.sources.base import (  # noqa: F401
     list_sources,
     register_source,
 )
+from cineradar.sources import tmdb  # noqa: F401  -- 触发 TMDBMovieSource 注册
 
-__all__ = ["base", "SourceBase", "get_source", "list_sources", "register_source"]
+__all__ = ["base", "tmdb", "SourceBase", "get_source", "list_sources", "register_source"]
