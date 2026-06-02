@@ -1,0 +1,111 @@
+{
+  "page": 1,
+  "results": [
+    {
+      "id": 603,
+      "title": "黑客帝国",
+      "original_title": "The Matrix",
+      "overview": "一名年轻的电脑黑客发现,现实世界实际上是由一个名为矩阵的计算机系统控制的。",
+      "release_date": "1999-03-31",
+      "poster_path": "/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg",
+      "backdrop_path": "/fNG7i7RqMEAoRc1Bb5joxIHvL9z.jpg",
+      "vote_average": 7.5,
+      "vote_count": 24000,
+      "genre_ids": [28, 12, 878],
+      "popularity": 85.3
+    },
+    {
+      "id": 603,
+      "title": "黑客帝国",
+      "original_title": "The Matrix",
+      "overview": "一名年轻的电脑黑客发现,看似正常的现实世界实际上是由一个名为\"矩阵\"的人工智能计算机系统控制的,他被引导加入了一场反抗机器的革命。",
+      "release_date": "1999-03-31",
+      "poster_path": "/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg",
+      "backdrop_path": "/fNG7i7RqMEAoRc1Bb5joxIHvL9z.jpg",
+      "vote_average": 8.7,
+      "vote_count": 24500,
+      "genre_ids": [28, 12, 878],
+      "popularity": 88.1
+    },
+    {
+      "id": 27205,
+      "title": "盗梦空间",
+      "original_title": "Inception",
+      "overview": "道姆·柯布是一位技艺超群的窃贼,他擅长潜入他人梦境窃取秘密。然而,他获得了一项新任务:在他人脑中植入想法。",
+      "release_date": "2010-07-15",
+      "poster_path": "/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg",
+      "backdrop_path": "/s3TBrRGB1iav7gFOCNx3H31MoES.jpg",
+      "vote_average": 8.4,
+      "vote_count": 35000,
+      "genre_ids": [28, 12, 878],
+      "popularity": 95.2
+    },
+    {
+      "id": 155,
+      "title": "黑暗骑士",
+      "original_title": "The Dark Knight",
+      "overview": "蝙蝠侠与哥谭市警长戈登以及新任检察官哈维·登特联手,试图将这座城市从混乱中拯救出来。",
+      "release_date": "2008-07-16",
+      "poster_path": "/qJ2tW6WMUDux911r6m7haRef0WH.jpg",
+      "backdrop_path": "/hkBaDkMWbLaf8B1lsWsKX7Ew3Xq.jpg",
+      "vote_average": 8.5,
+      "vote_count": 30000,
+      "genre_ids": [28, 80, 18],
+      "popularity": 78.6
+    },
+    {
+      "id": 680,
+      "title": "低俗小说",
+      "original_title": "Pulp Fiction",
+      "overview": "黑帮电影的两个杀手、一位拳击手、黑帮老大和他的妻子,以及一对准备抢劫餐馆的夫妇,在洛杉矶的日常生活中交织出一段暴力又幽默的故事。",
+      "release_date": "1994-10-14",
+      "poster_path": "/d5iIlFn5s0ImszYzBPb8JPIfbXD.jpg",
+      "backdrop_path": "/suaEOtk1N1sgg2MTM7oZd2cfVp3.jpg",
+      "vote_average": 8.5,
+      "vote_count": 26000,
+      "genre_ids": [80, 18],
+      "popularity": 65.0
+    },
+    {
+      "id": 13,
+      "title": "阿甘正传",
+      "original_title": "Forrest Gump",
+      "overview": "一个智商只有 75 的男人,却用一生的时间见证了美国历史上几乎所有的重要时刻。",
+      "release_date": "1994-06-23",
+      "poster_path": "/h5J4W4veyxMXDMjeNxZI46TsHOb.jpg",
+      "backdrop_path": "/yE5d3BUhE8hCnkMUJOo1QDoOGNz.jpg",
+      "vote_average": 8.5,
+      "vote_count": 24000,
+      "genre_ids": [35, 18, 10749],
+      "popularity": 70.0
+    },
+    {
+      "id": 122906,
+      "title": "蜘蛛侠:纵横宇宙",
+      "original_title": "Spider-Man: Across the Spider-Verse",
+      "overview": "迈尔斯再次穿越多元宇宙,面对一位比以往任何对手都更强大的反派,这位对手将迫使他重新思考英雄的意义。",
+      "release_date": "2023-05-31",
+      "poster_path": "/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg",
+      "backdrop_path": "/4HodYYKEIsGOdinkGi2Ucz6X9i0.jpg",
+      "vote_average": 8.3,
+      "vote_count": 6500,
+      "genre_ids": [28, 12, 16, 878],
+      "popularity": 120.5
+    },
+    {
+      "id": 76600,
+      "title": "阿凡达:水之道",
+      "original_title": "Avatar: The Way of Water",
+      "overview": "杰克·萨利与奈蒂莉一家在潘多拉星球上建立新生活,但熟悉的威胁卷土重来,他们必须为家人而战,远赴海洋深处寻求援助。",
+      "release_date": "2022-12-16",
+      "poster_path": "/t6HIqrRAclMCA60NsSmeqe9RmNV.jpg",
+      "backdrop_path": "/s16H6tpK2utvwDtzZ8Qy4qm5Emw.jpg",
+      "vote_average": 7.6,
+      "vote_count": 12000,
+      "genre_ids": [12, 14, 878],
+      "popularity": 150.0
+    }
+  ],
+  "total_pages": 1,
+  "total_results": 8
+}

@@ -465,8 +465,10 @@ class TestCliIntegration:
             result = runner.invoke(
                 main, ["run-once", "--source", "tmdb"]
             )
-        # exit code 2 by design(业务错误)
-        assert result.exit_code == 2
+        # MVP pipeline 集成后,source.fetch 失败被 pipeline 捕获为
+        # RunResult.errors,CLI 统一以 exit 1 表示"本轮有失败/错误"
+        # (含 source 失败、notifier 失败、upsert 失败等)
+        assert result.exit_code == 1
         # 不应暴露 stack trace —— stderr 包含清晰提示
         combined = (result.output or "") + (result.stderr or "")
         assert "Traceback" not in combined

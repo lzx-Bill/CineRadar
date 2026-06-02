@@ -12,10 +12,12 @@ from cineradar.notifiers.base import (  # noqa: F401
     list_notifiers,
     register_notifier,
 )
+from cineradar.notifiers import console  # noqa: F401  -- 触发 ConsoleNotifier 注册
 from cineradar.notifiers import telegram  # noqa: F401  -- 触发 TelegramNotifier 注册
 
 __all__ = [
     "base",
+    "console",
     "telegram",
     "NotifierBase",
     "get_notifier",

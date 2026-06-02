@@ -5,7 +5,7 @@
 - ``list-sources``       列出已注册的数据源
 - ``list-notifiers``     列出已注册的通知渠道
 - ``init-db``            初始化数据库
-- ``run-once``           单次拉取(``tmdb`` 已可用,带 ``--region``/``--language``)
+- ``run-once``           单次拉取 → 去重 → 通知(支持 ``--mock-data`` 无 key 演示)
 - ``serve``              启动调度器(占位)
 - ``test-notify``        发送测试通知(支持已实现 ``test_send`` 的渠道)
 """
@@ -20,11 +20,14 @@ import click
 
 from cineradar import __version__
 from cineradar.config import load_config
-from cineradar.db import create_all, init_engine
-from cineradar.exceptions import CineRadarError
+from cineradar.db import create_all, dispose_engine, get_session_factory, init_engine
+from cineradar.dedup import Deduplicator
+from cineradar.exceptions import NotifierError, SourceError
 from cineradar.logger import configure_logging, get_logger
+from cineradar.notifiers import console as _console  # noqa: F401  触发 ConsoleNotifier 注册
 from cineradar.notifiers import telegram as _telegram  # noqa: F401  触发 register_notifier
 from cineradar.notifiers.base import get_notifier, list_notifiers
+from cineradar.pipeline import ContentPipeline, FixtureSource
 from cineradar.sources import tmdb as _tmdb_src  # noqa: F401  触发 register_source
 from cineradar.sources.base import get_source, list_sources
 
@@ -77,7 +80,7 @@ def init_db_cmd() -> None:
 
 
 @main.command("run-once")
-@click.option("--source", required=True, help="数据源名称(已注册的)")
+@click.option("--source", required=True, help="数据源名称(已注册的,如 tmdb / tmdb_fixture)")
 @click.option("--notifier", "notifiers", multiple=True, help="通知渠道名称(可多次指定)")
 @click.option(
     "--region",
@@ -90,7 +93,11 @@ def init_db_cmd() -> None:
     show_default=True,
     help="TMDB 返回字段语言",
 )
-@click.option("--mock-data", is_flag=True, help="用 fixture 数据跑(无 API key 也能演示)")
+@click.option(
+    "--mock-data",
+    is_flag=True,
+    help="用 fixture 数据跑(无 API key 也能演示;会自动切到 tmdb_fixture,自动建表)",
+)
 def run_once_cmd(
     source: str,
     notifiers: tuple[str, ...],
@@ -98,71 +105,125 @@ def run_once_cmd(
     language: str,
     mock_data: bool,
 ) -> None:
-    """单次拉取并通知。"""
-    # 加载配置(主要是为了拿 log_level / log_format)
+    """单次拉取并通知(走 ContentPipeline:fetch → dedup → notify)。"""
+    # 加载配置
     cfg = load_config()
     configure_logging(level=cfg.app.log_level, fmt=cfg.app.log_format)
 
-    async def _run() -> None:
-        # 查注册表(未知源会抛 SourceError,我们包成干净错误信息)
-        try:
-            src_cls = get_source(source)
-        except CineRadarError as e:
-            click.echo(f"[ERROR] {e}", err=True)
-            sys.exit(2)
-            return
-
-        # mock 模式(给未来 integration-mvp 任务留口子):本任务只支持 tmdb 真跑
-        if mock_data:
-            click.echo(
-                "[WARN] --mock-data 暂未实现,请用真实数据源测试。", err=True
-            )
-            sys.exit(2)
-            return
-
-        # 构造 source(参数从 CLI 注入,覆盖 config 里的默认)
-        if source == "tmdb":
-            from cineradar.sources.tmdb import TMDBMovieSource
-
-            src = TMDBMovieSource(
-                config={"options": {"region": region, "language": language}}
-            )
-        else:
-            # 其他 source 走默认构造(目前还没有实现,会立刻报未知源)
-            src = src_cls()
-
+    # mock 模式 → 把 source 切到 tmdb_fixture
+    effective_source = "tmdb_fixture" if mock_data else source
+    if mock_data and source != "tmdb":
         click.echo(
-            f"[run-once] source={source} region={region!r} "
-            f"language={language!r} notifiers={list(notifiers)}"
+            f"[INFO] --mock-data 已激活,使用 fixture 数据(忽略 --source {source!r})",
+            err=True,
         )
 
+    async def _run() -> None:
+        # 1) 数据库引擎
+        init_engine(cfg.database)
+        # mock 模式默认自动建表(零配置演示体验)
+        if mock_data:
+            try:
+                await create_all()
+            except Exception as e:  # noqa: BLE001
+                click.echo(f"[ERROR] 自动建表失败: {e}", err=True)
+                sys.exit(2)
+                return
+        factory = get_session_factory()
+
+        # 2) 构造 source
         try:
-            contents = await src.fetch()
-        except CineRadarError as e:
-            # 业务错误(缺 key、4xx、网络层失败)统一打干净消息,不暴露栈
+            src_cls = get_source(effective_source)
+        except SourceError as e:
             click.echo(f"[ERROR] {e}", err=True)
             sys.exit(2)
             return
-        except Exception as e:  # noqa: BLE001
-            click.echo(f"[ERROR] 意外异常: {e}", err=True)
+
+        try:
+            if effective_source == "tmdb":
+                from cineradar.sources.tmdb import TMDBMovieSource
+
+                src: Any = TMDBMovieSource(
+                    config={"options": {"region": region, "language": language}}
+                )
+            elif effective_source == "tmdb_fixture":
+                # 默认 fixture 路径(cli 不必传)
+                src = src_cls()  # FixtureSource() 用默认路径
+            else:
+                src = src_cls()
+        except SourceError as e:
+            click.echo(f"[ERROR] 构造 source 失败: {e}", err=True)
+            sys.exit(2)
+            return
+
+        # 3) 构造 notifier 实例
+        notifier_objs: list[Any] = []
+        for nname in notifiers:
+            try:
+                ncls = get_notifier(nname)
+            except NotifierError as e:
+                click.echo(f"[ERROR] {e}", err=True)
+                sys.exit(2)
+                return
+            try:
+                notifier_objs.append(ncls())
+            except NotifierError as e:
+                click.echo(f"[ERROR] 构造 {nname} 失败: {e}", err=True)
+                click.echo(
+                    "  提示:在 .env 中设置对应环境变量(参考 .env.example)。",
+                    err=True,
+                )
+                sys.exit(2)
+                return
+
+        # 4) 组装 pipeline
+        dedup = Deduplicator(factory)
+        pipeline = ContentPipeline(
+            source=src,
+            notifiers=notifier_objs,
+            deduplicator=dedup,
+            db_session_factory=factory,
+        )
+
+        click.echo(
+            f"[run-once] source={effective_source} notifiers={list(notifiers)} "
+            f"region={region!r} language={language!r} mock={mock_data}"
+        )
+
+        # 5) 运行(异常隔离在 pipeline.run() 内部)
+        try:
+            result = await pipeline.run()
+        except Exception as e:  # noqa: BLE001  兜底
+            click.echo(f"[ERROR] pipeline 未捕获的异常: {e}", err=True)
             sys.exit(1)
             return
         finally:
+            # 关掉 source 持有的 HTTP 客户端
             close = getattr(src, "aclose", None)
             if close is not None:
                 try:
-                    result = close()
-                    if asyncio.iscoroutine(result):
-                        await result
+                    out = close()
+                    if asyncio.iscoroutine(out):
+                        await out
                 except Exception:  # noqa: BLE001
                     pass
+            for n in notifier_objs:
+                try:
+                    await n.aclose()
+                except Exception:  # noqa: BLE001
+                    pass
+            try:
+                await dispose_engine()
+            except Exception:  # noqa: BLE001
+                pass
 
-        click.echo(f"[OK] 拉到 {len(contents)} 条内容:")
-        for c in contents[:10]:
-            year = f"({c.year})" if c.year else ""
-            click.echo(f"  - [{c.source}:{c.external_id}] {c.title} {year}")
-        if len(contents) > 10:
-            click.echo(f"  ... 还有 {len(contents) - 10} 条未显示")
+        # 6) 输出
+        click.echo("")
+        click.echo(result.to_table())
+        # 7) 退出码:全部成功 → 0;任一失败 → 1
+        if result.errors or result.failed > 0:
+            sys.exit(1)
+        sys.exit(0)
 
     asyncio.run(_run())
 
