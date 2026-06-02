@@ -1,0 +1,57 @@
+# ===========================================
+# CineRadar 订阅规则配置
+# ===========================================
+#
+# 规则按顺序评估,每条 enabled 规则独立工作,一条内容可同时命中多条规则。
+# 任意过滤项为空(None / [])都视为"不限制"。
+# 过滤项之间的关系是 AND; keywords_exclude 命中即整条排除。
+#
+# 改完保存后无需重启进程,下次 run-once / scheduler 触发会重新加载。
+#
+# 字段参考:
+#   name           - 规则唯一名(必填,作为日志/调试标识)
+#   enabled        - 是否启用,默认 true
+#   type_filter    - [movie, tv, anime] 之一或多个;None/不写=不限
+#   regions        - ISO 3166-1 国家码列表,如 [CN, US, JP];None=不限
+#   genres         - 题材/类型关键词,如 [科幻, Drama];任一命中即通过
+#   keywords_include - 标题/概述包含任一关键词即通过(中英文都行)
+#   keywords_exclude - 标题/概述包含任一关键词即整条排除
+#   min_rating     - 最低评分(0-10),低于此值排除
+#   year_min       - 最小年份(含)
+#   year_max       - 最大年份(含)
+#   notifiers      - 限定推送渠道,空列表或省略 = 推给所有已启用的渠道
+# ===========================================
+
+subscriptions:
+  # ----- 中国大陆热门电影,7 分以上 -----
+  - name: cn-hot-movies
+    enabled: true
+    type_filter: [movie]
+    regions: [CN]
+    min_rating: 7.0
+    year_min: 2024
+    keywords_include: [科幻, 动作, 喜剧, drama]
+    keywords_exclude: [恐怖, 血腥, 低俗]
+    notifiers: []  # 推给所有已启用的渠道
+
+  # ----- 日韩新番动漫 -----
+  - name: jp-kr-anime
+    enabled: true
+    type_filter: [anime]
+    regions: [JP, KR]
+    year_min: 2024
+    notifiers: [telegram]
+
+  # ----- 英美新剧,高分 -----
+  - name: en-new-tv
+    enabled: true
+    type_filter: [tv]
+    regions: [US, GB]
+    min_rating: 8.0
+    notifiers: [feishu, email]
+
+  # ----- 占位规则,演示 disabled 状态 -----
+  - name: disabled-example
+    enabled: false
+    type_filter: [movie]
+    regions: [FR]

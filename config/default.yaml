@@ -34,7 +34,10 @@ sources:
     type: tv
     schedule: "0 9 * * *"
     api_key_env: TVDB_API_KEY
-    options: {}
+    options:
+      days_back: 1              # 拉过去 N 天内的更新(默认 1 = 24h)
+      update_type: episodes     # episodes / series
+      max_series: 200           # 单次最多拉多少部剧详情(防 burst)
   anilist:
     enabled: false
     type: anime
@@ -81,3 +84,9 @@ scheduler:
   max_workers: 4
   coalesce: true
   misfire_grace_time: 300
+
+# 订阅规则配置路径(相对于 config/ 目录)
+# 内容可经过订阅规则过滤后再通知;不存在或解析失败时,不过滤。
+subscriptions:
+  config_path: subscriptions.yaml
+  enabled: true

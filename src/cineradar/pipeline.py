@@ -1,7 +1,7 @@
 """CineRadar 端到端内容流水线。
 
-把"数据源 → 去重 → 通知"三段串成一次完整运行。提供 CLI 的 ``run-once`` 入口,
-以及后续 :class:`apscheduler` 周期调度的基础构件。
+把"数据源 → 去重 → 订阅过滤 → 通知"四段串成一次完整运行。提供 CLI 的
+``run-once`` 入口,以及后续 :class:`apscheduler` 周期调度的基础构件。
 
 核心约束
 --------
@@ -12,15 +12,19 @@
   即使重新 ``run()`` 也不会再发一次。
 - **不漏不重**:通过 :class:`Deduplicator` 保证内容侧不重复入库,
   通过 ``content_notified`` 表保证通知侧不重复发送。
+- **可配置过滤**:可选的 :class:`SubscriptionEngine` 在去重后、通知前
+  做关键词 / 类型 / 地区 / 评分 / 年份过滤;引擎为 None 时直通(向后兼容)。
 
 流水线
 ------
 1. :meth:`ContentPipeline.run` 调用 :meth:`source.fetch` 拉取原始内容列表。
 2. 对每条 :class:`Content` 调用 :meth:`Deduplicator.upsert` 入库;
    ``is_new=True`` 时记为新内容,``is_new=False`` 时记为去重命中。
-3. 过滤掉"在最近 N 小时内已被同渠道成功通知过"的内容,避免重复推送。
-4. 对新内容调用每个 notifier 的 :meth:`send`,记录每条结果到 ``content_notified``。
-5. 汇总为 :class:`RunResult` 返回。
+3. (可选)用 :class:`SubscriptionEngine` 过滤新内容,匹配至少一条规则的
+   才进入下一步;其它记为 ``filtered``。
+4. 过滤掉"在最近 N 小时内已被同渠道成功通知过"的内容,避免重复推送。
+5. 对新内容调用每个 notifier 的 :meth:`send`,记录每条结果到 ``content_notified``。
+6. 汇总为 :class:`RunResult` 返回。
 
 示例
 ----
@@ -31,6 +35,7 @@
         notifiers=[TelegramNotifier()],
         deduplicator=Deduplicator(session_factory),
         db_session_factory=session_factory,
+        subscription_engine=SubscriptionEngine.from_config_file("config/subscriptions.yaml"),
     )
     result = await pipeline.run()
     print(result)
@@ -51,7 +56,7 @@ from cineradar.dedup import Deduplicator
 from cineradar.logger import get_logger
 from cineradar.notifiers.base import NotifierBase
 from cineradar.sources.base import SourceBase
-
+from cineradar.subscriptions import SubscriptionEngine
 
 _log = get_logger("cineradar.pipeline")
 
@@ -69,6 +74,8 @@ class RunResult:
         fetched: 数据源本轮拉到的原始条数(异常时可能为 0)。
         new: 经去重后被识别为新内容的条数(写入或合并到 content 表)。
         deduplicated: 经去重后命中已有记录的条数(未产生新内容行)。
+        filtered: 经订阅规则过滤掉的新内容条数(已入库但不在任何规则的
+            notifiers 范围里);多规则命中时只算 1 次,跟 ``new`` 一样按内容计。
         notified: 成功发送给至少一个 notifier 的条数(一个 content + 一个 notifier = 1)。
         failed: 通知发送失败的条数(content × notifier 组合计数)。
         errors: 子步骤异常的人类可读描述(用于日志或 CLI 输出)。
@@ -77,6 +84,7 @@ class RunResult:
     fetched: int = 0
     new: int = 0
     deduplicated: int = 0
+    filtered: int = 0
     notified: int = 0
     failed: int = 0
     errors: list[str] = field(default_factory=list)
@@ -84,8 +92,9 @@ class RunResult:
     def __str__(self) -> str:
         return (
             f"RunResult(fetched={self.fetched} new={self.new} "
-            f"deduplicated={self.deduplicated} notified={self.notified} "
-            f"failed={self.failed} errors={len(self.errors)})"
+            f"deduplicated={self.deduplicated} filtered={self.filtered} "
+            f"notified={self.notified} failed={self.failed} "
+            f"errors={len(self.errors)})"
         )
 
     def to_table(self) -> str:
@@ -94,6 +103,7 @@ class RunResult:
             ("fetched", str(self.fetched)),
             ("new", str(self.new)),
             ("deduplicated", str(self.deduplicated)),
+            ("filtered", str(self.filtered)),
             ("notified", str(self.notified)),
             ("failed", str(self.failed)),
         ]
@@ -115,7 +125,7 @@ class RunResult:
 
 
 class ContentPipeline:
-    """端到端内容流水线:数据源 → 去重 → 通知 → 持久化。"""
+    """端到端内容流水线:数据源 → 去重 → 订阅过滤 → 通知 → 持久化。"""
 
     # 通知去重窗口:同一 (content, notifier) 在此窗口内只发一次(默认 24h)
     DEFAULT_NOTIFY_DEDUP_HOURS: ClassVar[int] = 24
@@ -128,6 +138,7 @@ class ContentPipeline:
         db_session_factory: async_sessionmaker[AsyncSession],
         *,
         notify_dedup_hours: int | None = None,
+        subscription_engine: SubscriptionEngine | None = None,
     ) -> None:
         self._source = source
         self._notifiers: list[NotifierBase] = list(notifiers)
@@ -138,6 +149,8 @@ class ContentPipeline:
             if notify_dedup_hours is not None
             else self.DEFAULT_NOTIFY_DEDUP_HOURS
         )
+        # 订阅引擎:None = 不过滤(向后兼容)
+        self._subscription_engine = subscription_engine
 
     # ------------------------------------------------------------------
     # 公开入口
@@ -187,6 +200,41 @@ class ContentPipeline:
         if not new_candidates:
             return result
 
+        # 2.5. 订阅规则过滤(可选)
+        #   engine 为 None / 无 enabled 规则时,直接放行。
+        #   命中至少一条规则的内容进入下一阶段;否则记 filtered=1。
+        #   后续的"已通知过"过滤再针对"通过订阅"的子集做。
+        if self._subscription_engine is not None and self._subscription_engine.enabled_rules:
+            rule_hits = self._subscription_engine.filter_contents(new_candidates)
+            allowed_ids: set[int] = set()
+            for contents in rule_hits.values():
+                for c in contents:
+                    if c.id is not None:
+                        allowed_ids.add(c.id)
+            if not allowed_ids:
+                # 没有任何新内容通过订阅 → 全部记为 filtered
+                result.filtered = len(new_candidates)
+                _log.info(
+                    "pipeline.all_filtered",
+                    total=len(new_candidates),
+                    rules=len(self._subscription_engine.enabled_rules),
+                )
+                return result
+            before = len(new_candidates)
+            new_candidates = [
+                c for c in new_candidates if c.id in allowed_ids
+            ]
+            result.filtered = before - len(new_candidates)
+            if result.filtered:
+                _log.info(
+                    "pipeline.subscription_filtered",
+                    kept=len(new_candidates),
+                    filtered=result.filtered,
+                )
+
+        if not new_candidates:
+            return result
+
         # 3. 过滤:已被同渠道在窗口内成功通知过的,跳过
         #   这一步处理"上次 run 通知过、本次 run 又抓到"的边界情况。
         to_notify: list[Content] = []
@@ -229,6 +277,7 @@ class ContentPipeline:
             fetched=result.fetched,
             new=result.new,
             deduplicated=result.deduplicated,
+            filtered=result.filtered,
             notified=result.notified,
             failed=result.failed,
         )

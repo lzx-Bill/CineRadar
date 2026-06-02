@@ -65,6 +65,20 @@ class SchedulerConfig(BaseModel):
     misfire_grace_time: int = 300
 
 
+class SubscriptionsConfig(BaseModel):
+    """订阅规则配置。
+
+    - ``enabled`` 为 False 时,``ContentPipeline`` 跳过过滤,所有
+      upsert 出来的新内容都进入通知环节(行为与未启用订阅时一致)。
+    - ``config_path`` 是相对于 ``config/`` 目录的 YAML/JSON 文件,
+      缺省 ``subscriptions.yaml``。文件不存在时,行为与 ``enabled=False`` 相同
+      (只记录一条 warning)。
+    """
+
+    enabled: bool = True
+    config_path: str = "subscriptions.yaml"
+
+
 class CineRadarConfig(BaseModel):
     """CineRadar 顶层配置对象。"""
 
@@ -73,6 +87,7 @@ class CineRadarConfig(BaseModel):
     sources: dict[str, SourceEntry] = Field(default_factory=dict)
     notifiers: dict[str, NotifierEntry] = Field(default_factory=dict)
     scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig)
+    subscriptions: SubscriptionsConfig = Field(default_factory=SubscriptionsConfig)
 
 
 class EnvSettings(BaseSettings):
@@ -129,6 +144,7 @@ __all__ = [
     "SourceEntry",
     "NotifierEntry",
     "SchedulerConfig",
+    "SubscriptionsConfig",
     "CineRadarConfig",
     "EnvSettings",
     "load_config",
