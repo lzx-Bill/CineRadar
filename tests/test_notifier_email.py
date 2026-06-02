@@ -723,15 +723,27 @@ class TestSend:
         notifier: EmailNotifier,
         sample_content: Content,
     ) -> None:
-        """SMTPResponseException(认证/命令错误)不重试,直接 False。"""
+        """SMTPResponseException(认证/命令错误)不重试,直接 False。
+
+        ``aiosmtplib.SMTPResponseException`` 在 5.x 是 ``(code, message, /)``
+        **positional-only** 构造器;用 keyword args 反而会抛 TypeError,
+        TypeError 不在重试白名单里 → 凑巧 attempts=1,测试等于没测目标行。
+        所以这里必须用 positional args,让真正的 SMTPResponseException 飞出来,
+        才能验证"它**没**被重试"。
+
+        还要同时验证:如果父类 SMTPException 进了白名单(原 bug),该异常
+        也会因 isinstance 命中而被重试 → attempts=3。所以这个测试也是
+        父类匹配 bug 的回归测试。
+        """
         attempt_count = 0
 
         async def auth_fail(*args: Any, **kwargs: Any) -> Any:
             nonlocal attempt_count
             attempt_count += 1
             # 535 = Authentication credentials invalid
+            # ⚠️ 必须是 positional args(code, message, /),keyword 会 TypeError
             raise aiosmtplib.SMTPResponseException(
-                code=535, message=b"Authentication credentials invalid"
+                535, b"Authentication credentials invalid"
             )
 
         smtp_instance = MagicMock()
@@ -742,8 +754,11 @@ class TestSend:
         with patch.object(email_mod.aiosmtplib, "SMTP", return_value=smtp_instance):
             ok = await notifier.send(sample_content)
             assert ok is False
-            # 不重试
-            assert attempt_count == 1
+            # 不重试:SMTPResponseException 是 SMTPException 子类,
+            # retry 谓词必须显式排除它,否则 attempts=3
+            assert attempt_count == 1, (
+                f"SMTPResponseException 不应被重试,但实际 attempts={attempt_count}"
+            )
 
     @pytest.mark.asyncio
     async def test_send_timeout_retries(
@@ -768,6 +783,98 @@ class TestSend:
             ok = await notifier.send(sample_content)
             assert ok is False
             assert attempt_count == DEFAULT_RETRY_ATTEMPTS
+
+    @pytest.mark.asyncio
+    async def test_send_smtp_server_disconnected_retries(
+        self,
+        notifier: EmailNotifier,
+        sample_content: Content,
+    ) -> None:
+        """SMTPServerDisconnected(SMTPException 子类但**不是** ResponseException)
+        是传输层瞬时问题,应该重试 3 次。
+
+        这是 retry 谓词修复的回归测试 — 之前用 retry_if_exception_type(SMTPException)
+        会把所有 SMTPException 子类一起重试,虽然 SMTPServerDisconnected 行为正确,
+        但 SMTPResponseException(子类)也被错误重试。
+
+        修复后:SMTPException 直接子类(transient) → 重试;
+        SMTPResponseException 及其子类(认证/命令错误) → 不重试。
+        """
+        attempt_count = 0
+
+        async def disconnect_send(*args: Any, **kwargs: Any) -> Any:
+            nonlocal attempt_count
+            attempt_count += 1
+            raise aiosmtplib.SMTPServerDisconnected("server closed connection")
+
+        smtp_instance = MagicMock()
+        smtp_instance.send_message = disconnect_send
+        smtp_instance.__aenter__ = AsyncMock(return_value=smtp_instance)
+        smtp_instance.__aexit__ = AsyncMock(return_value=None)
+
+        with patch.object(email_mod.aiosmtplib, "SMTP", return_value=smtp_instance):
+            ok = await notifier.send(sample_content)
+            assert ok is False
+            # SMTPServerDisconnected 是 transient → 重试 3 次
+            assert attempt_count == DEFAULT_RETRY_ATTEMPTS
+
+    @pytest.mark.asyncio
+    async def test_send_smtptimeout_retries(
+        self,
+        notifier: EmailNotifier,
+        sample_content: Content,
+    ) -> None:
+        """SMTPTimeoutException(也是 SMTPException 直接子类)→ 重试 3 次。"""
+        attempt_count = 0
+
+        async def timeout_send(*args: Any, **kwargs: Any) -> Any:
+            nonlocal attempt_count
+            attempt_count += 1
+            raise aiosmtplib.SMTPTimeoutError("read timeout")
+
+        smtp_instance = MagicMock()
+        smtp_instance.send_message = timeout_send
+        smtp_instance.__aenter__ = AsyncMock(return_value=smtp_instance)
+        smtp_instance.__aexit__ = AsyncMock(return_value=None)
+
+        with patch.object(email_mod.aiosmtplib, "SMTP", return_value=smtp_instance):
+            ok = await notifier.send(sample_content)
+            assert ok is False
+            assert attempt_count == DEFAULT_RETRY_ATTEMPTS
+
+    @pytest.mark.asyncio
+    async def test_send_recipient_refused_no_retry(
+        self,
+        notifier: EmailNotifier,
+        sample_content: Content,
+    ) -> None:
+        """SMTPRecipientRefused(SMTPResponseException 子类)→ 不重试。
+
+        550 5.1.1 'user unknown' 是永久性错误,重试 3 次也不会有不同结果。
+        这是 retry 谓词修复的另一个回归测试。
+        """
+        attempt_count = 0
+
+        async def refused_send(*args: Any, **kwargs: Any) -> Any:
+            nonlocal attempt_count
+            attempt_count += 1
+            # SMTPRecipientRefused 是 SMTPResponseException 的子类
+            raise aiosmtplib.SMTPRecipientRefused(
+                "user@example.com", 550, b"5.1.1 User unknown"
+            )
+
+        smtp_instance = MagicMock()
+        smtp_instance.send_message = refused_send
+        smtp_instance.__aenter__ = AsyncMock(return_value=smtp_instance)
+        smtp_instance.__aexit__ = AsyncMock(return_value=None)
+
+        with patch.object(email_mod.aiosmtplib, "SMTP", return_value=smtp_instance):
+            ok = await notifier.send(sample_content)
+            assert ok is False
+            # SMTPRecipientRefused → 不重试
+            assert attempt_count == 1, (
+                f"SMTPRecipientRefused 不应被重试,但实际 attempts={attempt_count}"
+            )
 
     @pytest.mark.asyncio
     async def test_send_no_title_returns_false(

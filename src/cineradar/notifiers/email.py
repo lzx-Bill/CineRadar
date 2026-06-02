@@ -34,7 +34,7 @@ import aiosmtplib
 from tenacity import (
     AsyncRetrying,
     RetryError,
-    retry_if_exception_type,
+    retry_if_exception,
     stop_after_attempt,
     wait_exponential,
 )
@@ -534,19 +534,29 @@ class EmailNotifier(NotifierBase):
     # ------------------------------------------------------------------
 
     async def _send_with_retry(self, msg: EmailMessage) -> None:
-        """真正发邮件;失败时 tenacity 重试 3 次。"""
-        # 只对网络/协议层异常重试;SMTPResponseError(认证/配置)立即抛
+        """真正发邮件;失败时 tenacity 重试 3 次。
+
+        重试白名单:**网络/传输层异常**(连接失败、超时、临时性 SMTP 命令失败)。
+        不重试 :class:`aiosmtplib.SMTPResponseException` — 它是
+        :class:`aiosmtplib.SMTPException` 的子类,但语义上是"服务器明确拒绝"
+        (认证失败 535、命令错误 503 等),重试只会让日志里多 3 行同样错误,
+        不会改变结果。**必须**用 :func:`retry_if_exception` 谓词而不是
+        :func:`retry_if_exception_type` 配 :class:`SMTPException`,否则
+        父类匹配会意外捕获 :class:`SMTPResponseException` 并重试 3 次。
+        """
+        # 谓词:网络/协议层异常 → 重试;SMTPResponseException → 不重试
+        def _is_retryable(exc: BaseException) -> bool:
+            if isinstance(exc, aiosmtplib.SMTPResponseException):
+                # SMTP 服务器明确拒绝(认证失败、命令错误等) — 不重试
+                return False
+            return isinstance(
+                exc, (aiosmtplib.SMTPException, ConnectionError, TimeoutError, OSError)
+            )
+
         retrying = AsyncRetrying(
             stop=stop_after_attempt(DEFAULT_RETRY_ATTEMPTS),
             wait=wait_exponential(multiplier=1, min=1, max=10),
-            retry=retry_if_exception_type(
-                (
-                    aiosmtplib.SMTPException,
-                    ConnectionError,
-                    TimeoutError,
-                    OSError,
-                )
-            ),
+            retry=retry_if_exception(_is_retryable),
             reraise=False,
         )
         try:
