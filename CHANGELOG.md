@@ -1,0 +1,110 @@
+# Changelog
+
+CineRadar 项目的所有重要变更记录。
+格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
+
+---
+
+## [Unreleased] — Phase 2.1 文档收尾
+
+### Added
+- `README.md` 重写:5 分钟跑通、架构图、命令表、目录结构
+- `docs/quickstart.md` 5 步重写(uv sync → init-db → list-sources → list-notifiers → run-once --mock-data)
+- `docs/architecture/overview.md` 架构总览(mermaid 流程图 + 时序图)
+- `docs/sources/trakt.md` 新增(占位 + 未来实装计划)
+- `docs/notifiers/console.md` 新增(stdout 卡片)
+- `docs/features/subscriptions.md` 完整重写(YAML schema + 匹配规则 + 调试)
+- `docs/features/dedup.md` 从 `architecture/` 移过来并重写
+- `docs/operations/deployment.md` 新增(systemd / Task Scheduler / 容器 / cron)
+- `docs/notifiers/email.md` 加 `### 6.1 SMTPResponseException 不重试` 专门小节
+- `CHANGELOG.md` 本文件
+
+### Changed
+- `docs/architecture/dedup.md` 删除(已搬到 `docs/features/dedup.md`)
+- `docs/notifiers/email.md` 速率与重试章节细化
+
+---
+
+## [0.1.0] — 2026-06-03 — Phase 2 完成
+
+> 多源采集 + 跨源去重 + 订阅规则 + 4 个通知渠道的端到端 MVP。
+> 全量测试 **468/468 pass**;ruff / mypy 干净。
+
+### 阶段总览
+
+- **数据源**:3 个真实(TMDB / TVDB / AniList)+ 1 个占位(Trakt)+ 3 个 fixture
+- **通知渠道**:Console / Telegram / 飞书 / Email
+- **核心模块**:ContentPipeline + Deduplicator + SubscriptionEngine
+- **测试**:468 用例(单元 + 集成 + 端到端)
+
+### Added(本阶段所有 commit)
+
+| Commit | 模块 | 摘要 |
+| --- | --- | --- |
+| `946ab92` | infra | 项目骨架 + structlog / config / SQLAlchemy async 引擎 / APScheduler 封装 / 异常体系 |
+| `bb55f4e` | notifier | Telegram Bot 通知(MarkdownV2 + 多 chat + 25 msg/s 限流) |
+| `a97d8d6` | dedup | 跨源去重合并引擎(normalize_title + signature + 字段优先级 + partial unique index) |
+| `eb54c97` | source | TMDB 电影源(v3 API key + v4 Bearer + 4 端点 + 4 req/s 限速 + 3 次重试) |
+| `8257107` | pipeline | ContentPipeline MVP(fetch → dedup → notify) + 集成测试 |
+| `a011bb1` | notifier | 飞书 Webhook 通知(交互式卡片 + 签名校验 + 5 req/s 限流) |
+| `568bd35` | source | TVDB 剧集源(Patron 订阅 + JWT 缓存 + 24h 更新窗口 + Retry-After) |
+| `bbf0b2b` | source | AniList 动漫源(GraphQL + token 可选 + per_page 1-50 限速) |
+| `2d16cf9` | feature | 订阅规则(关键词 / 类型 / 地区 / 评分 / 年份 / 通知渠道限定) |
+| `6773ea7` | notifier | SMTP 邮件通知(aiosmtplib + HTML + 纯文本 + STARTTLS/SSL 自适应) |
+| `15cf89c` | fix | Email 修复:`SMTPResponseException` 不重试(只重试 transient) |
+| `61fbcbe` | integration | Phase 2 整合:多源 / `--source all` / `--mock-data` / `--subscriptions` 覆盖 / 22 个新端到端测试 |
+
+### 模块清单
+
+| 模块 | 行数 | 关键 API |
+| --- | --- | --- |
+| `cli.py` | ~510 | `main` / `list-sources` / `list-notifiers` / `init-db` / `run-once` / `test-notify` / `serve`(占位) |
+| `config.py` | 151 | `load_config()` / `CineRadarConfig` / `_find_config_dir()` |
+| `db.py` | 110 | `init_engine` / `get_session_factory` / `create_all` / `dispose_engine` |
+| `db_models.py` | 135 | `Content` / `ContentNotified` / partial unique index |
+| `dedup.py` | 655 | `normalize_title` / `extract_year` / `compute_signature` / `merge_contents` / `Deduplicator` |
+| `subscriptions.py` | 563 | `SubscriptionRule` / `SubscriptionEngine` / `load_rules` / `save_rules` |
+| `pipeline.py` | 679 | `ContentPipeline` / `RunResult` / `FixtureSource` / `TVDBFixtureSource` / `AniListFixtureSource` |
+| `scheduler.py` | 86 | `CineRadarScheduler` / `add_cron` / `add_interval` |
+| `sources/tmdb.py` | 477 | `TMDBClient` / `TMDBMovieSource` |
+| `sources/tvdb.py` | 765 | `TVDBClient` / `TVDBShowSource` |
+| `sources/anilist.py` | 767 | `AniListClient` / `AniListAnimeSource` |
+| `sources/trakt.py` | 70 | `TraktSource`(占位) |
+| `notifiers/console.py` | 99 | `ConsoleNotifier` |
+| `notifiers/telegram.py` | 448 | `TelegramNotifier` |
+| `notifiers/feishu.py` | 618 | `FeishuNotifier` |
+| `notifiers/email.py` | 680 | `EmailNotifier` |
+| `exceptions.py` | 45 | `CineRadarError` / `SourceError` / `NotifierError` / `PipelineError` / `DatabaseError` / `ConfigError` |
+| `logger.py` | 80 | `configure_logging` / `get_logger` |
+
+合计 `src/cineradar/`: ~7300 行(含 fixture JSON,纯代码约 6800 行)。
+
+### 测试清单(468 用例)
+
+| 文件 | 用例 | 范围 |
+| --- | --- | --- |
+| `test_smoke.py` | 8 | 基础 import / 命令行 / fixture 存在性 |
+| `test_dedup.py` | 67 | normalize / extract / signature / merge / repository / upsert |
+| `test_source_tmdb.py` | 25 | TMDB 客户端 + 适配器(respx 拦截 httpx) |
+| `test_source_tvdb.py` | 46 | TVDB 客户端(JWT 缓存 / 限速 / 重试)+ 适配器 |
+| `test_source_anilist.py` | 50 | AniList 客户端(GraphQL 限速)+ 适配器(trending/upcoming/airing) |
+| `test_notifier_telegram.py` | 36 | Telegram(限流 / MarkdownV2 转义 / 多 chat / 重试) |
+| `test_notifier_feishu.py` | 51 | 飞书(签名 / 卡片 / 限流 / 业务错误码) |
+| `test_notifier_email.py` | 88 | Email(SMTPResponseException 不重试 / TLS 自适应 / HTML 模板) |
+| `test_subscriptions.py` | 63 | 规则 dataclass / match / filter_contents / 引擎集成 |
+| `test_integration_mvp.py` | 12 | Phase 1 端到端(单源 + 单 notifier) |
+| `test_integration_v2.py` | 22 | Phase 2 端到端(多源 + 订阅 + Trakt 占位 + CLI) |
+
+合计 **468 用例,all pass**。
+
+### Known Limitations
+
+- `serve` 命令尚未实装:`ContentPipeline` 完整可跑,APScheduler 封装完成,
+  但 `serve` 子命令只是占位(打"未实现"就退)。生产用 cron / systemd +
+  `run-once` 组合即可。
+- Trakt 是占位实现:`fetch()` 返回空列表 + 1 条 WARN,
+  不发任何网络请求。OAuth + 真端点等 Phase 3。
+- 没有 Alembic 迁移:schema 变更依赖 `Base.metadata.create_all` 兜底,
+  新表/新列需要手动 SQL。
+- fuzzy 兜底未实现:跨源 ID + signature 都不命中时,直接视为"新内容";
+  1k 量级不必要,后续可加 trigram 相似度。

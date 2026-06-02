@@ -14,7 +14,7 @@ TMDB([The Movie Database](https://www.themoviedb.org/))是全球最大的开放�
 2. 填写用户名、邮箱、密码,完成邮箱验证。
 3. 登录后,点头像 → **Settings** → 左侧 **API**。
 
-   ![TMDB Settings API](placeholder-api-page.png)
+   [TODO: 截图]
 
 ### 1.2 申请 API Key(v3)
 
@@ -29,7 +29,7 @@ TMDB([The Movie Database](https://www.themoviedb.org/))是全球最大的开放�
    - **API Key (v3 auth)**: 32 位 hex 字符串(本适配器主用)
    - **API Read Access Token (v4 auth)**: 以 `eyJ` 开头的 JWT(本适配器备选)
 
-![TMDB API Key 示例](placeholder-api-key.png)
+[TODO: 截图]
 
 ### 1.3 写入 .env
 

@@ -226,6 +226,52 @@ python -m cineradar test-notify --notifier email
   — 这类错误属于配置/账号问题,重试无意义,直接返回 `False`
 - **超时**: 默认 30 秒/连接
 
+### 6.1 `SMTPResponseException` **不**重试 — 为什么这条很重要
+
+`aiosmtplib.SMTPResponseException` 是 `SMTPException` 的**子类**,
+用于表示"SMTP 服务器明确拒绝"(认证失败 535、命令错误 503、收件人地址
+被拒 550 等)。它**不是**网络/传输层异常,重试不会改变结果 — 反而会
+在日志里堆 3 行同样错误、占用 SMTP 配额、可能触发 IP 封禁。
+
+本渠道的 retry 谓词显式排除了它:
+
+```python
+# src/cineradar/notifiers/email.py:_is_retryable
+def _is_retryable(exc: BaseException) -> bool:
+    if isinstance(exc, aiosmtplib.SMTPResponseException):
+        # SMTP 服务器明确拒绝(认证失败、命令错误等) — 不重试
+        return False
+    return isinstance(
+        exc, (aiosmtplib.SMTPException, ConnectionError, TimeoutError, OSError)
+    )
+```
+
+> ⚠️ **不能用 `retry_if_exception_type(SMTPException)`** — 子类会被父类匹配,
+> 三个 `SMTPResponseException` 会让 aiosmtplib 重试 3 次毫无意义。
+> 本实现**必须**用 `retry_if_exception` + 自定义谓词。
+
+可重试的典型情形:
+
+| 异常 | 含义 | 行为 |
+| --- | --- | --- |
+| `aiosmtplib.SMTPConnectTimeoutError` | TCP 连接超时 | 重试 |
+| `aiosmtplib.SMTPConnectError` | 连接被拒(RST) | 重试 |
+| `ConnectionResetError` / `OSError` | 套接字层异常 | 重试 |
+| `asyncio.TimeoutError` | 整体 aiosmtplib 超时 | 重试 |
+
+不可重试的典型情形:
+
+| 异常 | 典型 code | 含义 | 行为 |
+| --- | --- | --- | --- |
+| `SMTPResponseException(535, ...)` | 535 | 认证失败(账号 / 授权码错) | 立即 False,日志记录 code + message |
+| `SMTPResponseException(550, ...)` | 550 | 收件人被拒 / 拒中转 | 立即 False |
+| `SMTPResponseException(503, ...)` | 503 | 命令顺序错(STARTTLS 后忘了 AUTH) | 立即 False |
+| `SMTPResponseException(421, ...)` | 421 | 服务端临时拒连 / 限流 | 立即 False |
+
+> 注:421 表面像"临时问题",但 SMTP 协议规定 421 含义是"关闭传输通道,
+> 请稍后重试" — 是连接级关闭,本渠道按 SMTP 协议约定不重试,
+> 留给外部调度器 / 下次 `run-once` 重试。
+
 ---
 
 ## 7. 常见错误排查

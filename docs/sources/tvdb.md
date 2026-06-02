@@ -36,7 +36,7 @@ TVDB v4 **仅对付费 Patron 用户开放**:
 3. 左侧菜单 **My Profile** → **API Information** 标签 → 找到 **Subscription Pin**
    (8 位数字)→ 复制到 `TVDB_PIN`。
 
-![TVDB API 信息页](placeholder-tvdb-api-page.png)
+[TODO: 截图]
 
 ### 1.4 写入 .env
 

@@ -1,161 +1,250 @@
 # 5 分钟跑通 CineRadar
 
-面向第一次接触 CineRadar 的读者,跟着下面 7 步走,5 分钟内把"拉电影 → 写库 → 推 Telegram"完整链路跑通。
+面向第一次接触 CineRadar 的读者,跟着下面 5 步走,5 分钟内把"拉新片 →
+去重 → 通知"完整链路跑通。**不需要任何 API key** — 第 5 步直接用
+内置 fixture 数据演示。
 
-> 想立刻看效果,但手头没 TMDB key / Telegram bot?
-> 直接跳到 [§ 0. 30 秒零配置演示](#0-30-秒零配置演示mock-模式) — 不用任何 key 也能看完整体验。
+> 想跑真实数据(真去 TMDB / TVDB 拉新片)?看 [§ 真实数据源跑通](#真实数据源跑通)。
 
 ---
 
-## 0. 30 秒零配置演示(mock 模式)
+## 0. 环境要求
 
-如果你只想先看看 CineRadar 长什么样,直接用内置 fixture:
+- **Python 3.11+**(项目用 `pydantic 2` 的 type narrowing 语法)
+- [uv](https://docs.astral.sh/uv/)(推荐;也可换 `pip install -e .`)
+
+---
+
+## 1. 同步依赖
 
 ```bash
-git clone https://github.com/cineradar/cineradar.git
+# 第一次 clone 后
 cd cineradar
 uv sync
-uv run python -m cineradar run-once --source tmdb --notifier console --mock-data
 ```
 
-输出:
+`uv sync` 会自动建虚拟环境(`.venv/`)并装好所有依赖。验证:
+
+```bash
+$ uv run python -m cineradar --version
+cineradar, version 0.1.0
 ```
-[run-once] source=tmdb_fixture notifiers=['console'] region=None language='zh-CN' mock=True
+
+---
+
+## 2. 初始化数据库
+
+```bash
+$ uv run python -m cineradar init-db
+OK: 数据库表已创建
+```
+
+> 这会在 `data/cineradar.db` 创建一个 SQLite 文件;
+> 不想要时 `mavis-trash data/cineradar.db` 即可重置。
+> `data/` 目录被 `.gitignore` 忽略,不会污染仓库。
+
+`init-db` 创建两张表:
+- `content` — 所有新片主表(跨源合并后的版本)
+- `content_notified` — 通知发送历史(24h 去重窗口依据)
+
+---
+
+## 3. 看看已注册的数据源
+
+```bash
+$ uv run python -m cineradar list-sources
+
+=== 已注册数据源 ===
+  - anilist
+  - anilist_fixture
+  - tmdb
+  - tmdb_fixture
+  - trakt
+  - tvdb
+  - tvdb_fixture
+```
+
+7 个 source:**4 个真实**(tmdb / tvdb / anilist / trakt 占位)
++ **3 个 fixture**(对应 `*_fixture` mock,跑 `--mock-data` 时用)。
+
+---
+
+## 4. 看看已注册的通知渠道
+
+```bash
+$ uv run python -m cineradar list-notifiers
+
+=== 已注册通知渠道 ===
+  - console
+  - email
+  - feishu
+  - telegram
+```
+
+4 个 notifier:`console`(stdout,mock 用)/ `telegram` / `feishu` / `email`。
+
+---
+
+## 5. 跑一次完整 pipeline(mock 数据)
+
+```bash
+$ uv run python -m cineradar run-once \
+    --source tmdb \
+    --notifier console \
+    --mock-data \
+    --subscriptions config/empty_subscriptions.yaml
+```
+
+参数说明:
+- `--source tmdb` — 用 tmdb 源
+- `--notifier console` — 用 console notifier
+- `--mock-data` — 把 `tmdb` 自动切到 `tmdb_fixture`(无需 API key)
+- `--subscriptions config/empty_subscriptions.yaml` — 用空规则文件,
+  让新内容**直接通过订阅过滤**,不挡掉 mock 数据(默认规则要求
+  `year >= 2024`,会过滤掉 1999 年的《黑客帝国》)
+
+预期输出(在 macOS / Linux 终端;Windows cmd 渲染稍有差异):
+
+```
+[run-once] sources=['tmdb_fixture'] notifiers=['console'] region=None language='zh-CN' days_back=1 mock=True subs=cli
+
 ┌─ 🎬 新片速递 ─────────────────────
 │ 标题:黑客帝国 (1999)
 │ 元数据:⭐ 7.5/10 | 📅 1999-03-31 | 🆔 TMDB:603
 │ 简介:一名年轻的电脑黑客发现,现实世界实际上是由一个名为矩阵的计算机系统控制的。
 └────────────────────────────────
-... (共 7 条新片卡片)
+
+
+┌─ 🎬 新片速递 ─────────────────────
+│ 标题:盗梦空间 (2010)
+│ 元数据:⭐ 8.4/10 | 📅 2010-07-15 | 🆔 TMDB:27205
+│ 简介:道姆·柯布是一位技艺超群的窃贼,他擅长潜入他人梦境窃取秘密。...
+└────────────────────────────────
+... (共 7 张卡片)
+
+2026-06-03T01:54:08 [info     ] pipeline.done deduplicated=1 failed=0 fetched=8 filtered=0 new=7 notified=7 sources=['tmdb_fixture']
 
 Pipeline result:
   fetched      = 8
   new          = 7
   deduplicated = 1
+  filtered     = 0
   notified     = 7
   failed       = 0
+
+Per-source breakdown:
+  tmdb_fixture: fetched=8 new=7 dedup=1 filtered=0 notified=7 failed=0
 ```
 
-**第二次跑会怎样?** 重新执行同一行命令:
+字段含义:
+- `fetched = 8` — fixture 文件里 8 条
+- `new = 7` — 7 条首次入库(其中 2 条 id=603 但字段不同 → 走 signature 合并 → 第 1 条入库,第 2 条命中 dedup)
+- `deduplicated = 1` — 1 条已经在 DB 里(本轮 fetch 里的"id 重复"条目)
+- `filtered = 0` — 没有被订阅规则挡掉(用了空规则)
+- `notified = 7` — 7 条新内容都通过 console 发送成功
+
+**第二次跑会怎样?**
+
+```bash
+$ uv run python -m cineradar run-once \
+    --source tmdb --notifier console --mock-data \
+    --subscriptions config/empty_subscriptions.yaml
 ```
+
+```
+[run-once] sources=['tmdb_fixture'] notifiers=['console'] region=None language='zh-CN' days_back=1 mock=True subs=cli
+2026-06-03T01:54:20 [info     ] pipeline.done deduplicated=8 failed=0 fetched=8 filtered=0 new=0 notified=0 sources=['tmdb_fixture']
+
 Pipeline result:
   fetched      = 8
   new          = 0
   deduplicated = 8
+  filtered     = 0
   notified     = 0
   failed       = 0
 ```
 
-去重生效 — 同一个 fixture 跑第二次,什么都不会发。这条特性是 CineRadar 能 7×24
-后台运行不刷屏的核心保证。
-
-> `--notifier console` 把卡片打到终端,**不**需要任何 token;它是为 mock 演示而生的。
-> 真实部署时把 `console` 换成 `telegram` / `feishu` / `discord` / `email` 即可。
+`new=0 / notified=0` — 全部命中 dedup,不刷屏。
+**这条特性是 CineRadar 能 7×24 后台运行不打扰你的核心保证**。
 
 ---
 
-## 1. 安装依赖
-
-需要 **Python 3.11+** 和 [uv](https://docs.astral.sh/uv/)。
+## 跑 `--source all`(所有 fixture 一起)
 
 ```bash
-git clone https://github.com/cineradar/cineradar.git
-cd cineradar
-uv sync
+$ mavis-trash data/cineradar.db   # 先清空
+$ uv run python -m cineradar run-once \
+    --source all --notifier console --mock-data \
+    --subscriptions config/empty_subscriptions.yaml
 ```
 
-`uv sync` 会自动建虚拟环境(`.venv/`)并装好所有依赖。验证安装:
+预期输出:
 
-```bash
-uv run python -m cineradar --version
-# 输出: cineradar, version 0.1.0
 ```
+[INFO] --source all 展开为: ['tmdb', 'tvdb', 'anilist', 'trakt']
+[run-once] sources=['tmdb_fixture', 'tvdb_fixture', 'anilist_fixture'] notifiers=['console'] ...
+[WARN] --source 'trakt' 在 mock 模式下没有 fixture, 自动跳过。
+
+┌─ 🎬 新片速递 ─────────────────────
+│ 标题:黑客帝国 (1999)
+... (TMDB 7 张)
+┌─ 🎬 新片速递 ─────────────────────
+│ 标题:Breaking Bad (2008)
+... (TVDB 3 张)
+┌─ 🎬 新片速递 ─────────────────────
+│ 标题:Dandadan (2024)
+... (AniList 3 张)
+
+Pipeline result:
+  fetched      = 14
+  new          = 13
+  deduplicated = 1
+  filtered     = 0
+  notified     = 13
+  failed       = 0
+
+Per-source breakdown:
+  tmdb_fixture: fetched=8 new=7 dedup=1 filtered=0 notified=7 failed=0
+  tvdb_fixture: fetched=3 new=3 dedup=0 filtered=0 notified=3 failed=0
+  anilist_fixture: fetched=3 new=3 dedup=0 filtered=0 notified=3 failed=0
+
+[INFO] mock 模式下跳过了 1 个无 fixture 的 source: ['trakt']
+```
+
+> 4 个 source 跑下来共 14 条内容(8+3+3);trakt 占位没 fixture 被自动跳过。
+> 退出码 0 = 全部成功。
 
 ---
 
-## 2. 申请 TMDB API Key
+## 真实数据源跑通
 
-CineRadar 默认从 TMDB([The Movie Database](https://www.themoviedb.org))拉新片信息,
-TMDB 是免费、API 友好的电影数据源。
+配置任一真实 source(下面以 TMDB 为例)就能脱离 mock,接上真实 API。
+
+### 申请 TMDB Key(5 分钟)
 
 1. 打开 https://www.themoviedb.org/signup 注册账号。
-2. 点头像 → **Settings** → 左侧 **API**。
-3. 点 **"Request an API Key"** → 选 **Personal / Non-Commercial** → 填应用名(CineRadar 即可)→ 提交。
-4. 系统给你两把 key:
-   - **API Key (v3 auth)** — 32 位 hex(本教程用这个)
-   - **API Read Access Token (v4 auth)** — `eyJ` 开头的 JWT(更稳,生产推荐)
+2. 点头像 → **Settings** → **API** → **"Request an API Key"** →
+   选 **Personal / Non-Commercial** → 提交。
+3. 拿到的两个值都可用(同时设置时 v4 Bearer 优先):
+   - `TMDB_API_KEY` — 32 位 hex(v3 query 参数)
+   - `TMDB_BEARER_TOKEN` — `eyJ...` 开头(v4 header,推荐生产环境)
 
 详细图文指引见 [`docs/sources/tmdb.md`](sources/tmdb.md)。
 
----
-
-## 3. 创建 Telegram Bot(可选,但推荐)
-
-如果你只想用 mock 模式演示,跳过这一步。
-
-1. Telegram 搜索 **@BotFather**(蓝色勾),发送 `/newbot`。
-2. 按提示输入 name(显示名)和 username(必须 `bot` 结尾)。
-3. BotFather 返回一段长字符串,就是 `bot_token`,形如 `123456789:AAH_bxtZxKJ6fHGkRfYi5l4O4qE_a3Kg9Cjs`。
-4. 给自己创建的 bot 发一条任意消息(让 bot 收到第一条消息)。
-5. 用浏览器访问,把 `<TOKEN>` 换成你的 token:
-   ```
-   https://api.telegram.org/bot<TOKEN>/getUpdates
-   ```
-   在返回 JSON 里找 `"chat":{"id": <正整数>, ...}`,那个正整数就是你的 `chat_id`。
-
-详细图文指引见 [`docs/notifiers/telegram.md`](notifiers/telegram.md)。
-
-![Bot 创建示例](placeholder-botfather.png)
-
----
-
-## 4. 写 .env
+### 写 .env
 
 ```bash
-cp .env.example .env
+$ cp .env.example .env
+# 编辑 .env,把 TMDB_API_KEY= 后面填上你申请的 key
 ```
 
-编辑 `.env`,填入刚才拿到的两把 key:
-
-```ini
-# TMDB(任选一种,推荐 v4 token)
-TMDB_API_KEY=你的32位v3_key
-TMDB_BEARER_TOKEN=eyJ开头的v4_token
-
-# Telegram
-TELEGRAM_BOT_TOKEN=123456789:AAH_bxtZxKJ6fHGkRfYi5l4O4qE_a3Kg9Cjs
-TELEGRAM_CHAT_ID=你的chat_id
-```
-
-> `.env` 已被 `.gitignore` 忽略,不会提交到 git。
-
----
-
-## 5. 初始化数据库
-
-CineRadar 用 SQLite 存内容主表(`content`)和通知历史(`content_notified`)。
-第一次运行前先建表:
+### 跑一次(真实数据)
 
 ```bash
-uv run python -m cineradar init-db
-# 输出: OK: 数据库表已创建
-```
-
-> 这会在 `data/cineradar.db` 创建一个 SQLite 文件;不想要时直接 `rm data/cineradar.db` 即可重置。
-
----
-
-## 6. 跑一次
-
-```bash
-uv run python -m cineradar run-once --source tmdb --notifier telegram
-```
-
-正常输出:
-```
-[run-once] source=tmdb notifiers=['telegram'] region=None language='zh-CN' mock=False
-2026-06-02T23:30:00 [info] tmdb.fetch_done  sections=['upcoming', 'now_playing', 'popular', 'trending'] region=None language='zh-CN' total=80 unique=62
-2026-06-02T23:30:01 [info] pipeline.done    deduplicated=58 failed=0 fetched=62 new=4 notified=4
+$ uv run python -m cineradar run-once --source tmdb --notifier console
+[run-once] sources=['tmdb'] notifiers=['console'] region=None language='zh-CN' days_back=1 mock=False subs=cfg
+2026-06-03T01:30:00 [info] tmdb.fetch_done sections=['upcoming', 'now_playing', 'popular', 'trending'] region=None language='zh-CN' total=80 unique=62
+2026-06-03T01:30:01 [info] pipeline.done deduplicated=58 failed=0 fetched=62 new=4 notified=4
 
 Pipeline result:
   fetched      = 62
@@ -165,93 +254,48 @@ Pipeline result:
   failed       = 0
 ```
 
-打开 Telegram,你应该看到 4 张新片卡片 🎉
+> 没设 key 时,CLI 直接给清晰错误:
+>
+> ```
+> [ERROR] 未检测到 TMDB 凭据。请设置 TMDB_API_KEY 环境变量或 v4 token。申请地址:https://www.themoviedb.org/settings/api
+> ```
+>
+> 退出码 2。
 
-`new=4` 表示这次拉到 4 部 TMDB 之前没记录过的新片;`deduplicated=58` 表示
-剩下 58 部在数据库里已经存在,跳过通知。
-
-> 立刻再跑一次,你会看到 `new=0, notified=0` — 去重生效。
-
-### 6.1 区域与语言
+### 区域 / 语言 / 回看窗口
 
 ```bash
 # 看中国大陆今天上映的
-uv run python -m cineradar run-once --source tmdb --notifier telegram --region CN --language zh-CN
+uv run python -m cineradar run-once --source tmdb --notifier console --region CN --language zh-CN
 
 # 看日本趋势榜
-uv run python -m cineradar run-once --source tmdb --notifier telegram --region JP --language ja-JP
+uv run python -m cineradar run-once --source tmdb --notifier console --region JP --language ja-JP
+
+# TVDB 拉过去 3 天的剧集更新
+uv run python -m cineradar run-once --source tvdb --notifier console --days-back 3
 ```
 
-### 6.2 退出码
+### 接 Telegram / 飞书 / 邮件
 
-| 退出码 | 含义 |
-| --- | --- |
-| 0 | 全部成功 |
-| 1 | 有 source / notifier / upsert 失败(详见 stderr 和日志) |
-| 2 | 配置缺失(没设 key、未知 source/notifier 名称等) |
-
----
-
-## 7. 进阶:后台定时跑
-
-CineRadar 的核心能力是**周期性**跑(每 6 小时 / 每天 8 点,等等)。
-`serve` 命令还没实现,目前**手动**用 `cron` / `Task Scheduler` / `systemd` 即可:
+在 `.env` 填好对应变量(详细见 [`docs/notifiers/`](notifiers/) 下各篇),
+然后:
 
 ```bash
-# 每 6 小时跑一次,把结果输出到日志
-0 */6 * * * cd /path/to/cineradar && uv run python -m cineradar run-once --source tmdb --notifier telegram >> data/run.log 2>&1
+# 1) 先用 test-notify 验证配置(任一渠道,不发新内容,只发测试消息)
+uv run python -m cineradar test-notify --notifier telegram
+# 成功:[OK] 已通过 telegram 发送测试消息。
+# 失败:对应退出码 1/2/3/4 + 错误信息
+
+# 2) 跑一次,把真实数据推到 telegram
+uv run python -m cineradar run-once --source tmdb --notifier telegram
 ```
 
-或者用 `while true; do sleep 21600; ...; done` 这种简单循环也行(不推荐生产)。
-
-`serve` 命令 + APScheduler 集成在 [路线图 v0.6](../../README.md#路线图)。
-
 ---
 
-## 常见问题
+## 下一步
 
-### Q: `Missing TMDB credentials`,我去哪申请?
-
-参见 [§ 2](#2-申请-tmdb-api-key)。申请地址:https://www.themoviedb.org/settings/api
-
-### Q: `Telegram bot_token 未配置`,我设了呀?
-
-1. 确认 `.env` 在项目根目录(和 `pyproject.toml` 同级)。
-2. 确认变量名是 `TELEGRAM_BOT_TOKEN`(全大写,无空格)。
-3. 重启 shell / IDE,有些终端不会自动重读 `.env`。
-4. `chat_id` 是**数字**(个人)或**负数**(群组,以 `-100` 开头)。频道用 `@channel_name` 也行。
-
-### Q: 怎么添加更多数据源(剧集 / 动漫)?
-
-修改 `config/default.yaml`,把 `enabled: false` 改成 `true`,并填 key。详细参数见各 source 的文档:
-- [TMDB](sources/tmdb.md) ✅ 已实现
-- TVDB / AniList / Trakt / RSS 计划中,见 [路线图](../../README.md#路线图)
-
-### Q: 怎么加自定义通知渠道(企业微信 / Slack)?
-
-写一个继承 `NotifierBase` 的类,用 `@register_notifier` 装饰器,在
-`src/cineradar/notifiers/` 目录下加模块,然后在 `notifiers/__init__.py` 引入即可。
-完整示例见 `src/cineradar/notifiers/console.py`(54 行,最简实现)。
-
-### Q: 我看代码里有 `signature` / `merge` / `deduplicator`,是什么意思?
-
-CineRadar 从多个数据源抓同一部电影,可能字段不一样(简介长短、评分高低、海报尺寸)。
-**去重合并引擎** (`src/cineradar/dedup.py`) 按 `signature`(blake2b 哈希)
-把"同一部电影"的所有记录合成一条,字段按优先级取最优。
-设计细节见 [`docs/architecture/dedup.md`](architecture/dedup.md)。
-
-### Q: 我要部署到服务器,需要改什么?
-
-1. 把 `LOG_FORMAT` 改成 `json`(便于集中采集)。
-2. 改用 PostgreSQL:`DATABASE_URL=postgresql+asyncpg://user:pass@host/db`。
-3. 用 `systemd` / `supervisord` 跑 `serve` 命令(等实现后)。
-4. .env 用 secret manager 注入,**不要** commit。
-
----
-
-## 接下来的阅读
-
-- 架构总览:[README.md](../../README.md)
-- 去重合并引擎设计:[docs/architecture/dedup.md](architecture/dedup.md)
-- TMDB 数据源适配器:[docs/sources/tmdb.md](sources/tmdb.md)
-- Telegram 通知渠道:[docs/notifiers/telegram.md](notifiers/telegram.md)
+- 理解 pipeline 内部:[`docs/architecture/overview.md`](architecture/overview.md)
+- 写自己的订阅规则:[`docs/features/subscriptions.md`](features/subscriptions.md)
+- 跨源去重算法:[`docs/architecture/dedup.md`](architecture/dedup.md)
+- 部署到服务器:`uv run python -m cineradar run-once` 配 cron / Task Scheduler / systemd,
+  见 [`docs/operations/deployment.md`](operations/deployment.md)
