@@ -15,7 +15,6 @@ from typing import Any, Literal
 
 import structlog
 
-
 _LOG_LEVELS = {
     "DEBUG": logging.DEBUG,
     "INFO": logging.INFO,

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """TVDB 数据源适配器单元测试(用 respx mock httpx)。
 
 覆盖范围:
@@ -19,7 +18,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
-from typing import Any
+from datetime import UTC
 from unittest.mock import patch
 
 import httpx
@@ -365,7 +364,7 @@ class TestEndpoints:
             assert req.url.params["type"] == "episodes"
 
     async def test_get_series_updates_with_datetime(self) -> None:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
             router.post("/login").respond(
@@ -379,7 +378,7 @@ class TestEndpoints:
             ) as client:
                 # 传 datetime
                 await client.get_series_updates(
-                    since=datetime(2024, 1, 1, tzinfo=timezone.utc)
+                    since=datetime(2024, 1, 1, tzinfo=UTC)
                 )
             req = route.calls[0].request
             assert req.url.params["since"] == "1704067200"  # 2024-01-01 UTC

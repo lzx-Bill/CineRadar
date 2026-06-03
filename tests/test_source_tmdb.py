@@ -15,7 +15,6 @@ from __future__ import annotations
 import asyncio
 import os
 import time
-from typing import Any
 from unittest.mock import patch
 
 import httpx
@@ -30,7 +29,6 @@ from cineradar.sources.tmdb import (
     TMDBMovieSource,
     _to_content,
 )
-
 
 BASE_URL = "https://api.themoviedb.org/3"
 

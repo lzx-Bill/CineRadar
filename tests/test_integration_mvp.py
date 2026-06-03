@@ -33,7 +33,6 @@ from cineradar.notifiers.base import NotifierBase, register_notifier
 from cineradar.pipeline import ContentPipeline, FixtureSource, RunResult
 from cineradar.sources.base import SourceBase, register_source
 
-
 # ============================================================
 # Test infrastructure
 # ============================================================

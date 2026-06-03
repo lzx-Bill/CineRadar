@@ -49,7 +49,6 @@ from cineradar.exceptions import SourceError
 from cineradar.logger import get_logger
 from cineradar.sources.base import SourceBase, register_source
 
-
 _log = get_logger("cineradar.sources.tmdb")
 
 
@@ -272,7 +271,7 @@ class TMDBClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def __aenter__(self) -> "TMDBClient":
+    async def __aenter__(self) -> TMDBClient:
         return self
 
     async def __aexit__(self, *exc: Any) -> None:
@@ -371,7 +370,7 @@ class TMDBMovieSource(SourceBase):
         *,
         region: str | None = None,
         language: str = "zh-CN",
-    ) -> "TMDBMovieSource":
+    ) -> TMDBMovieSource:
         """从环境变量构造一个 ``TMDBMovieSource``(供 CLI 用)。"""
         bearer = os.environ.get("TMDB_BEARER_TOKEN")
         api_key = os.environ.get("TMDB_API_KEY")

@@ -39,7 +39,7 @@ import asyncio
 import os
 import time
 from collections import deque
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -55,7 +55,6 @@ from cineradar.db_models import Content
 from cineradar.exceptions import SourceError
 from cineradar.logger import get_logger
 from cineradar.sources.base import SourceBase, register_source
-
 
 _log = get_logger("cineradar.sources.tvdb")
 
@@ -389,14 +388,14 @@ class TVDBClient:
             series id 列表(去重)
         """
         if since is None:
-            ts = int((datetime.now(tz=timezone.utc) - timedelta(hours=24)).timestamp())
+            ts = int((datetime.now(tz=UTC) - timedelta(hours=24)).timestamp())
         elif isinstance(since, datetime):
             ts = int(since.timestamp())
         else:
             ts = int(since)
 
         data = await self._request_json(
-            f"/updateseries",
+            "/updateseries",
             params={"since": ts, "type": update_type},
         )
         # TVDB v4 响应: {"status": "success", "data": [{"id": 123, ...}, ...]}
@@ -484,7 +483,7 @@ class TVDBClient:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def __aenter__(self) -> "TVDBClient":
+    async def __aenter__(self) -> TVDBClient:
         return self
 
     async def __aexit__(self, *exc: Any) -> None:
@@ -620,7 +619,7 @@ class TVDBShowSource(SourceBase):
         days_back: int = 1,
         update_type: str = "episodes",
         max_series: int | None = None,
-    ) -> "TVDBShowSource":
+    ) -> TVDBShowSource:
         """从环境变量构造一个 ``TVDBShowSource``(供 CLI 用)。"""
         api_key = os.environ.get("TVDB_API_KEY")
         pin = os.environ.get("TVDB_PIN")
@@ -676,7 +675,7 @@ class TVDBShowSource(SourceBase):
         client = await self._ensure_client()
 
         # 1) 拉更新 ID 列表
-        since_dt = datetime.now(tz=timezone.utc) - timedelta(days=days_back)
+        since_dt = datetime.now(tz=UTC) - timedelta(days=days_back)
         try:
             series_ids = await client.get_series_updates(
                 since=since_dt, update_type=update_type

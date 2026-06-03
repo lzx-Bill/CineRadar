@@ -12,10 +12,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any
-
-import httpx
 import pytest
 import respx
 from httpx import Response
@@ -30,7 +26,6 @@ from cineradar.notifiers.telegram import (
     _escape_markdownv2,
     _parse_chat_ids,
 )
-
 
 # ============================================================
 # Fixtures
@@ -323,7 +318,6 @@ class TestRetry:
                 ]
             )
             # 走 monkeypatch 加速:用 tenacity 的 sleep 重写为 noop
-            import tenacity
             from cineradar.notifiers import telegram as tg
 
             real_sleep = tg.asyncio.sleep

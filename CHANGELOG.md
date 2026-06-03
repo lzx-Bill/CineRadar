@@ -28,7 +28,8 @@ CineRadar 项目的所有重要变更记录。
 ## [0.1.0] — 2026-06-03 — Phase 2 完成
 
 > 多源采集 + 跨源去重 + 订阅规则 + 4 个通知渠道的端到端 MVP。
-> 全量测试 **468/468 pass**;ruff / mypy 干净。
+> 全量测试 **468/468 pass**;ruff 7 + mypy 18 已知错,在 v0.2.0 收尾
+> (见本节 `Known Limitations`)。
 
 ### 阶段总览
 
@@ -99,6 +100,14 @@ CineRadar 项目的所有重要变更记录。
 
 ### Known Limitations
 
+- ruff 7 + mypy 18 静态检查已知错待 v0.2.0 修复:7 个 ruff 错为 SIM103
+  (dedup.py:100)、SIM105 (console.py:33)、3× N818 (`_TMDBTimeout` /
+  `_TVDBTimeout` / `_TVDBRateLimited`)、F841 (test_dedup.py:579)、N802
+  (`test_send_posts_to_sendMessage` 大写方法名);18 个 mypy 错主要为
+  `import-untyped`(yaml stubs 未装)、`Cannot override class variable with
+  instance variable`(SourceBase 的 `name` 在子类里需声明 `ClassVar`)、`no-any-return`、
+  `union-attr` 等。本次 lint-cleanup-min 已用 `ruff --fix` 自动修掉 34 个;
+  剩下 7 + 18 个手动修留给 v0.2.0-impl 任务。
 - `serve` 命令尚未实装:`ContentPipeline` 完整可跑,APScheduler 封装完成,
   但 `serve` 子命令只是占位(打"未实现"就退)。生产用 cron / systemd +
   `run-once` 组合即可。

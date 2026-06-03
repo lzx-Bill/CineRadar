@@ -17,7 +17,6 @@ from apscheduler.triggers.interval import IntervalTrigger
 from cineradar.config import SchedulerConfig
 from cineradar.exceptions import CineRadarError
 
-
 SchedulerJob = Callable[..., Awaitable[Any]]
 
 
@@ -39,7 +38,7 @@ class CineRadarScheduler:
         )
 
     @classmethod
-    def instance(cls) -> "CineRadarScheduler":
+    def instance(cls) -> CineRadarScheduler:
         if cls._instance is None:
             cls._instance = cls()
         return cls._instance

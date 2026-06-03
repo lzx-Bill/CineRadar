@@ -210,6 +210,46 @@ class TestMatch:
         rule = SubscriptionRule(name="r1", genres=["28", "Drama"])
         assert SubscriptionEngine().match(c, rule) is True
 
+    def test_genres_mixed_int_str_not_crash(self) -> None:
+        """YAML 里 ``genres: [27, Horror]`` 时,int 元素 (TMDB genre_id) 必须
+        不抛 ``'int' object has no attribute 'strip'``。
+
+        这是 e2e-validation 阶段发现的真实回归:int genre 列表会让整条
+        pipeline 抛未捕获异常并以 exit code 1 退出。
+        """
+        c = _make_content(genres=[27])  # 27 = TMDB Horror
+        # 规则里混合 int (27) 和 str ("Horror")——str 端要能命中 content 的 int
+        rule = SubscriptionRule(
+            name="horror-int-mixed",
+            genres=[27, "Horror"],  # type: ignore[list-item]
+        )
+        # 不应抛 AttributeError;两个元素都应被 str-ify 后视为 "27"/"Horror"
+        assert SubscriptionEngine().match(c, rule) is True
+
+    def test_genres_mixed_int_str_yaml_loading(self, tmp_path: Path) -> None:
+        """YAML 加载路径(从 ``subscriptions.yaml`` 读出来)的端到端:int 不应炸。
+
+        模拟用户写 ``genres: [27, Horror]`` 的合法用法,通过 ``load_rules`` 加载
+        后跑 ``match``,应正常返回(不抛异常)。
+        """
+        p = tmp_path / "subs.yaml"
+        p.write_text(
+            yaml.safe_dump(
+                [
+                    {
+                        "name": "horror-int-yaml",
+                        "type_filter": ["movie"],
+                        "genres": [27, "Horror"],  # 27 是 int,YAML 会原样保留
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        rules = SubscriptionEngine.load_rules(p)
+        c = _make_content(genres=[27], type="movie")
+        # 不能抛 'int' object has no attribute 'strip'
+        assert SubscriptionEngine(rules=rules).match(c, rules[0]) is True
+
     def test_genres_no_match(self) -> None:
         c = _make_content(genres=["Comedy"])
         rule = SubscriptionRule(name="r1", genres=["Drama"])

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """CineRadar 跨源去重与合并引擎测试。
 
 覆盖:
@@ -12,7 +11,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 
@@ -26,7 +25,6 @@ from cineradar.dedup import (
     merge_contents,
     normalize_title,
 )
-
 
 # ============================================================
 # normalize_title
@@ -580,6 +578,7 @@ class TestEndToEndDedup:
         # 数据库只有一条
         repo = ContentRepository(in_memory_db)
         from sqlalchemy import func, select
+
         from cineradar.db_models import Content as ContentModel
         async with in_memory_db() as s:
             count_q = select(func.count()).select_from(ContentModel)

@@ -491,7 +491,13 @@ class SubscriptionEngine:
         if not raw_genres:
             return False
 
-        wanted_strs = {g.strip() for g in genres if g}
+        # YAML 里 genres 可能是混合类型:str(如 "Horror")或 int(如 27 = TMDB genre_id)。
+        # 统一 str-ify 后再 strip,避免 'int' object has no attribute 'strip'。
+        wanted_strs = {
+            (g.strip() if isinstance(g, str) else str(g).strip())
+            for g in genres
+            if g
+        }
         wanted_strs_lower = {g.lower() for g in wanted_strs}
         wanted_ints: set[int] = set()
         for g in wanted_strs:

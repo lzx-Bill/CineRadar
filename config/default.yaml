@@ -71,9 +71,6 @@ notifiers:
   feishu:
     enabled: true
     webhook_url_env: FEISHU_WEBHOOK_URL
-  discord:
-    enabled: true
-    webhook_url_env: DISCORD_WEBHOOK_URL
   email:
     enabled: true
     smtp_host_env: SMTP_HOST
