@@ -80,10 +80,17 @@ where = ["src"]
 minversion = "8.0"
 testpaths = ["tests"]
 asyncio_mode = "auto"
-addopts = "-ra -q --strict-markers"
+# 默认排除 ``real`` 标记的真 e2e 测试 — 这些 test 在没配真实 API key
+# / SMTP 凭据时是 pytest.skip,默认跑会拖慢 CI 但不报错。
+# 跑全套真 e2e:``uv run pytest -m real``
+# 跑非真 e2e(默认):``uv run pytest`` 或 ``uv run pytest -m "not real"``
+# 注意 addopts 用 shlex 拆分,"not real" 必须用引号包成单 token,
+# 否则 "real" 会被当成 test path(产生 "file or directory not found: real" 错)
+addopts = '-ra -q --strict-markers -m "not real"'
 markers = [
     "integration: 集成测试,需要外部服务",
     "slow: 慢速测试",
+    "real: 真 e2e 测试(需要真实 API key / SMTP 凭据;无 env 时自动 skip)",
 ]
 
 # === Coverage ===

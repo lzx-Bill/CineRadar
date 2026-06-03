@@ -1,10 +1,11 @@
 # GitHub Actions CI for CineRadar
 # 锁住 ruff/mypy/pytest 质量门,对应 .pre-commit-config.yaml 的 hook 集合 + 全量测试。
-# 触发:push 到 main / PR / 手动 dispatch。
+# 触发:push 到 main / PR / 手动 dispatch / nightly cron。
 # 设计目标:
 #   - 跑全套 lint + type check + test,任何一项 fail 整个 job 退出非零
 #   - 用 uv 加速依赖安装,缓存 ~/.cache/uv 减少重复下载
 #   - 与本地 `uv run pre-commit run --all-files` 行为等价
+#   - 真 e2e(``-m real``)只在 nightly + 配置了 secrets 时跑,PR 跳过
 
 name: CI
 
@@ -14,6 +15,10 @@ on:
   pull_request:
     branches: [main, master]
   workflow_dispatch:  # 允许手动触发
+  schedule:
+    # 每天 02:00 UTC(北京时间 10:00)跑真 e2e,与本地工作时段错开
+    # GitHub schedule 偶有 5-15 分钟延迟,正常情况
+    - cron: "0 2 * * *"
 
 # 取消同 branch 正在跑的旧 run(节省 CI 分钟)
 concurrency:
@@ -81,12 +86,69 @@ jobs:
       - name: mypy src/cineradar
         run: uv run mypy src/cineradar
 
-      # === Quality gate 4: pytest 532 用例全跑 ===
+      # === Quality gate 4: pytest(默认排除 ``real`` marker) ===
       - name: pytest
-        run: uv run pytest -v
+        # pyproject 的 addopts 已含 ``-m "not real"``,这里显式写出来便于阅读
+        run: uv run pytest -m "not real" -v
 
       # === 上传 coverage 报告(可选,失败不阻塞) ===
       - name: Coverage report (informational)
         if: always()
         run: |
-          uv run pytest --cov=src/cineradar --cov-report=term-missing -q || true
+          uv run pytest -m "not real" --cov=src/cineradar --cov-report=term-missing -q || true
+
+  real-e2e:
+    # 真 e2e job:只在 nightly + 配置了真 key 时跑。
+    # 没配 secrets → 全部 test 自动 pytest.skip(无 fail),job 仍绿色。
+    name: real e2e (nightly)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # 只在以下场景跑:
+    #   1. nightly schedule(GitHub cron)
+    #   2. workflow_dispatch(允许手动 nightly 触发)
+    # PR / push 不跑(避免污染 PR 状态,真 e2e 不该阻塞合并)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: test  # 依赖主 quality gate 通过,真 e2e 才有意义
+
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONDONTWRITEBYTECODE: "1"
+      # ---- Trakt(tmdb 等)真 API key ----
+      TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+      TRAKT_CLIENT_SECRET: ${{ secrets.TRAKT_CLIENT_SECRET }}
+      # ---- Telegram ----
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      # ---- 飞书 ----
+      FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+      FEISHU_WEBHOOK_SECRET: ${{ secrets.FEISHU_WEBHOOK_SECRET }}
+      # ---- SMTP 邮件 ----
+      SMTP_HOST: ${{ secrets.SMTP_HOST }}
+      SMTP_PORT: ${{ secrets.SMTP_PORT }}
+      SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+      SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+      SMTP_FROM: ${{ secrets.SMTP_FROM }}
+      SMTP_TO: ${{ secrets.SMTP_TO }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.5.x"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --extra dev --frozen
+
+      # 真 e2e 跑速慢,且会被真实第三方服务限速;用 verbose 输出便于排错
+      - name: pytest -m real (no key → skip; with key → real e2e)
+        run: uv run pytest -m real -v
+        # 即使某些 test fail 也要继续(单个渠道的限流不该阻塞其他渠道的诊断)
+        continue-on-error: false
