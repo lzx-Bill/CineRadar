@@ -50,7 +50,8 @@ RSS 是公开协议,本适配器**不读取任何 secret / token**。`.env` 无�
 ```yaml
 sources:
   rss:
-    enabled: true                    # 默认 false,显式开启
+    enabled: false                    # raw intent — 默认关(避免空 feeds 时无意义)
+    enabled_mode: auto                # auto/always/never:auto = 不挡(没 feeds 也安静返回空)
     type: movie
     schedule: "0 */4 * * *"          # 每 4 小时
     options:
@@ -63,10 +64,17 @@ sources:
 
 CLI 行为:
 
-- `enabled=false` → `--source rss` 报"未知数据源"(已注册但未启用)
-  *建议改成默认 enabled,让用户填 feeds 即可生效*
+- `enabled=false` → `--source rss --mock-data` 仍可用(走 `rss_fixture`);`--source rss`(无 mock)时,如果 `enabled_mode=auto` 或 `always` 仍可跑(无 feeds 时安静返回空)
 - `enabled=true` + `feeds: []` → 静默返回空 + info 日志
 - `enabled=true` + `feeds: [...]` → 拉所有 feeds,合并去重
+
+### 2.3 `enabled_mode` 三种模式(P1#6,跟 Trakt 行为一致)
+
+| 模式 | 行为 |
+| --- | --- |
+| `auto` (默认) | RSS 在 `auto` 模式下不需要 env var / feeds — fetch() 内部空 feeds 走安静返回空;不会被 `run-once` 跳过 |
+| `always` | 强制 enabled=True |
+| `never` | 强制 enabled=False,静默跳过 |
 
 ---
 

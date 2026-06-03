@@ -107,7 +107,8 @@ class TestToContent:
         c = _to_content(SAMPLE_RSS_ENTRY_1)
         assert c.source == "rss"
         assert c.external_id == "https://example.com/posts/1"
-        assert c.type == "movie"
+        # SAMPLE_RSS_ENTRY_1 没 tags → 推断为 "unknown"
+        assert c.type == "unknown"
         assert c.title == "Post 1: Dune Review"
         assert c.release_date == "2026-06-01"
         assert c.year == 2026
@@ -221,9 +222,7 @@ class TestRSSSource:
             router.get("https://example.com/feed.xml").mock(
                 return_value=httpx.Response(200, text=SAMPLE_RSS_XML)
             )
-            src = RSSSource(
-                config={"options": {"feeds": ["https://example.com/feed.xml"]}}
-            )
+            src = RSSSource(config={"options": {"feeds": ["https://example.com/feed.xml"]}})
             contents = await src.fetch()
         assert len(contents) == 2
         assert all(c.source == "rss" for c in contents)
@@ -315,9 +314,7 @@ class TestRSSSource:
             router.get("https://example.com/feed.xml").mock(
                 return_value=httpx.Response(200, text=SAMPLE_RSS_XML)
             )
-            src = RSSSource(
-                config={"options": {"feeds": ["https://example.com/feed.xml"]}}
-            )
+            src = RSSSource(config={"options": {"feeds": ["https://example.com/feed.xml"]}})
             start = time.monotonic()
             await src.fetch()
             # 第二次拉同一 feed → 限速 1 req/s,需要 ~1s+
@@ -347,9 +344,7 @@ class TestRSSSource:
             router.get("https://example.com/feed.xml").mock(
                 return_value=httpx.Response(200, text=feed_with_bad_entry)
             )
-            src = RSSSource(
-                config={"options": {"feeds": ["https://example.com/feed.xml"]}}
-            )
+            src = RSSSource(config={"options": {"feeds": ["https://example.com/feed.xml"]}})
             contents = await src.fetch()
         # 只有 1 条(good)
         assert len(contents) == 1
@@ -384,7 +379,8 @@ class TestRSSFixtureSource:
         # fixture 有 2 个 feed,各 2-3 条 entry,共 5 条
         assert len(contents) == 5
         assert all(c.source == "rss" for c in contents)
-        assert all(c.type == "movie" for c in contents)
+        # fixture 没填 tags → 全部归类为 "unknown"(P1#7 后行为)
+        assert all(c.type == "unknown" for c in contents)
         # 至少有 1 条带 year
         with_year = [c for c in contents if c.year is not None]
         assert len(with_year) >= 4

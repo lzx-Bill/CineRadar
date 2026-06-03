@@ -65,6 +65,77 @@ _DEFAULT_USER_AGENT: str = "CineRadar/0.7 (+https://github.com/cineradar/cinerad
 DEFAULT_FIXTURE_PATH: str = "src/cineradar/fixtures/rss_feeds.json"
 
 
+# ---- type 推断 ----
+# Content.type 的合法值集合。RSS 字段映射阶段如果无法识别 type,统一
+# 填 ``"unknown"``;RSS 之外的 source 不会进这条路径,不会被污染。
+RSS_TYPE_VALUES: tuple[str, ...] = ("movie", "tv", "anime", "documentary", "short", "unknown")
+
+# iTunes Podcasts 词表映射:对 entry.tags[].term 做小写包含匹配。
+# 为什么是 iTunes?Podcast 生态里 iTunes category 是事实标准(几乎所有
+# 影视 / 资讯 / 字幕组 RSS feed 都借这套分类),feedparser 也已把
+# ``<itunes:category>`` / ``<dc:subject>`` / ``<media:category>`` /
+# ``<category>`` 全部归一化到 ``entry.tags``,我们只对 term 字符串做一次
+# 包含匹配,简单稳,够用。复杂 NLP 推理超出本任务范围。
+#
+# 关键顺序:``"tv"`` 必须排在 ``"movie"`` 前面 — iTunes 父类 "TV & Film"
+# 包含 "film" 子串,排在前面会被 "movie" 的 "film" 关键词误命中;
+# 把 "tv" 放第一,先吃下 "tv" 子串("tv & film" / "tv shows" 等)。
+_TYPE_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "tv": ("tv", "shows", "television", "tv & film"),
+    "movie": ("movie", "movies", "film", "films"),
+    "anime": ("anime", "animation", "animated"),
+    "documentary": ("documentary", "doc", "nonfiction", "non-fiction", "news"),
+    "short": ("short", "shorts", "short film", "short films", "trailer"),
+}
+
+
+def _infer_type_from_tags(tags: list[dict[str, Any]] | None) -> str:
+    """从 feedparser 的 ``entry.tags`` 推断 Content.type。
+
+    Args:
+        tags: ``entry.get("tags")`` 列表(每项 ``{"term": str, "scheme": str, "label": str}``);
+            缺失或为空 → 直接返回 ``"unknown"``。
+
+    Returns:
+        第一个匹配的 type 字符串(``movie`` / ``tv`` / ``anime`` /
+        ``documentary`` / ``short``);都不命中 → ``"unknown"``。
+
+    Notes:
+        - 大小写不敏感。
+        - 标签按**倒序**遍历(子类先于父类匹配),这跟 iTunes Podcasts 的
+          嵌套 category 表示形式对齐:一条 entry 通常有
+          ``[{"term": "TV & Film"}, {"term": "Documentary"}]`` 两个
+          tag,我们想命中更具体的 "Documentary" 而不是父类 "TV & Film"。
+        - 同一个 tag 内,取**最长匹配关键词**对应的 type — 防止
+          ``"short films"`` 被 ``"film"`` 错配到 ``movie``(因为
+          ``"short"`` 关键词更长,胜出)。
+        - 这里返回的字符串都符合 :data:`RSS_TYPE_VALUES`。
+    """
+    if not tags:
+        return "unknown"
+    # 倒序遍历:子类(更具体的 term)优先于父类
+    for tag in reversed(tags):
+        if not isinstance(tag, dict):
+            continue
+        term = tag.get("term")
+        if not isinstance(term, str):
+            continue
+        normalized = term.strip().lower()
+        if not normalized:
+            continue
+        # 收集这个 term 里所有命中的关键词 + 类型,选关键词最长的胜出
+        best_kw_len = -1
+        best_type = ""
+        for type_name, keywords in _TYPE_KEYWORDS.items():
+            for kw in keywords:
+                if kw in normalized and len(kw) > best_kw_len:
+                    best_kw_len = len(kw)
+                    best_type = type_name
+        if best_type:
+            return best_type
+    return "unknown"
+
+
 # ---- RSS 客户端 ----
 class RSSClient:
     """RSS/Atom feed 异步客户端(基于 httpx + feedparser)。
@@ -179,13 +250,17 @@ def _to_content(entry: dict[str, Any], *, source: str = "rss") -> Content:
     - ``summary`` / ``description`` → ``overview``
     - ``link`` → ``raw_data``(不直接进 Content)
     - ``published_parsed`` / ``updated_parsed`` → ``release_date``(ISO)
-    - 没字段的(评分 / 地区 / 类型)→ 留空(订阅规则会按空集匹配失败,可显式排除)
+    - ``tags``(iTunes / dc:subject / media:category / 普通 ``<category>``
+      都被 feedparser 归一化到这里)→ :func:`_infer_type_from_tags` 推断
+      Content.type(``movie`` / ``tv`` / ``anime`` / ``documentary`` /
+      ``short`` / ``unknown``)。
 
     Notes
     -----
-    RSS 源里经常遇到同一内容(比如博客)有 "RSS" / "资讯" 类型的标记 —
-    本适配器统一把 ``type`` 设为 ``"movie"``(因为没可靠字段判断是 movie
-    / tv / anime);订阅规则可按 ``source: rss`` 单独控制。
+    早期版本(v0.7)硬编码 ``type="movie"``,导致订阅规则的 ``type_filter``
+    无法跟 RSS 匹配 — 这是 P1#7 修的痛点。现在按 iTunes 词表推断:
+    命中 → 对应 type;不命中 → ``"unknown"``(订阅规则可按 source: rss
+    过滤未知类型)。
     """
     # 1) external_id
     ext_id_raw = entry.get("id") or entry.get("guid") or entry.get("link") or entry.get("title")
@@ -210,11 +285,15 @@ def _to_content(entry: dict[str, Any], *, source: str = "rss") -> Content:
     # 4) release_date
     release_date = _parse_pub_date(entry)
 
+    # 5) type:从 tags 推断,无法识别 → "unknown"
+    raw_tags = entry.get("tags")
+    inferred_type = _infer_type_from_tags(raw_tags) if isinstance(raw_tags, list) else "unknown"
+
     return Content(
         source=source,
         external_id=external_id,
-        # RSS 默认归类为 "movie",用户用 type_filter 排除
-        type="movie",
+        # RSS type 从 tags 推断;兜底 "unknown"(订阅规则按 source 过滤)
+        type=inferred_type,
         title=title,
         original_title=None,
         year=(int(release_date[:4]) if release_date and release_date[:4].isdigit() else None),
@@ -443,4 +522,6 @@ __all__ = [
     "RSSSource",
     "RSSFixtureSource",
     "TIMEOUT_SECONDS",
+    "RSS_TYPE_VALUES",
+    "_infer_type_from_tags",
 ]
