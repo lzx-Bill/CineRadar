@@ -1,5 +1,7 @@
 # CineRadar
 
+[![CI](https://github.com/<your-org>/<your-repo>/actions/workflows/ci.yml/badge.svg)](https://github.com/<your-org>/<your-repo>/actions/workflows/ci.yml)
+
 > 全球新片雷达 — 7×24 监听全网新电影、新剧集、新动漫,一有动静立刻通知你。
 
 追踪并聚合全球范围内的新发布视频内容,覆盖电影、剧集、动漫三种类型;

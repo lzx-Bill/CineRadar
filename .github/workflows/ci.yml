@@ -1,0 +1,92 @@
+# GitHub Actions CI for CineRadar
+# 锁住 ruff/mypy/pytest 质量门,对应 .pre-commit-config.yaml 的 hook 集合 + 全量测试。
+# 触发:push 到 main / PR / 手动 dispatch。
+# 设计目标:
+#   - 跑全套 lint + type check + test,任何一项 fail 整个 job 退出非零
+#   - 用 uv 加速依赖安装,缓存 ~/.cache/uv 减少重复下载
+#   - 与本地 `uv run pre-commit run --all-files` 行为等价
+
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:  # 允许手动触发
+
+# 取消同 branch 正在跑的旧 run(节省 CI 分钟)
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: lint + type-check + pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      # 强制 UTF-8(避免 Windows runner 上的 GBK 问题)
+      PYTHONIOENCODING: utf-8
+      # 让 pytest 行为与本地一致
+      PYTHONDONTWRITEBYTECODE: "1"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.5.x"  # 与本地一致
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies (uv sync)
+        # 装项目 + dev extra(包含 ruff/mypy/pytest)
+        run: uv sync --extra dev --frozen
+
+      - name: Cache ruff/mypy
+        uses: actions/cache@v4
+        with:
+          path: |
+            .ruff_cache
+            .mypy_cache
+          key: cache-${{ runner.os }}-${{ hashFiles('uv.lock', 'pyproject.toml') }}
+          restore-keys: |
+            cache-${{ runner.os }}-
+
+      - name: Show tool versions
+        run: |
+          uv run ruff --version
+          uv run mypy --version
+          uv run pytest --version
+
+      # === Quality gate 1: pre-commit hook 全量 ===
+      - name: pre-commit run --all-files
+        # pre-commit 4.x 在 GitHub Actions 上是装好 hook 即可;run --all-files 等价于完整跑一遍
+        run: |
+          uv tool install pre-commit
+          uv run pre-commit run --all-files
+
+      # === Quality gate 2: ruff lint 全量(覆盖 pre-commit exclude 的路径,如 tests/) ===
+      - name: ruff check .
+        run: uv run ruff check .
+
+      # === Quality gate 3: mypy 全量 src/cineradar ===
+      - name: mypy src/cineradar
+        run: uv run mypy src/cineradar
+
+      # === Quality gate 4: pytest 532 用例全跑 ===
+      - name: pytest
+        run: uv run pytest -v
+
+      # === 上传 coverage 报告(可选,失败不阻塞) ===
+      - name: Coverage report (informational)
+        if: always()
+        run: |
+          uv run pytest --cov=src/cineradar --cov-report=term-missing -q || true

@@ -1,0 +1,83 @@
+# .pre-commit-config.yaml
+# Pre-commit hooks for CineRadar — 锁住 ruff/mypy 质量门,避免 Phase 2.1 教训(ruff 41 + mypy 18 错回收)重演。
+#
+# 用法:
+#   uv tool install pre-commit          # 一次性
+#   uv run pre-commit install           # 在本仓库安装 git hook
+#   uv run pre-commit run --all-files   # 手动跑全部 hook
+#   git commit --no-verify              # 紧急绕过(慎用)
+#
+# 详细文档: docs/operations/development.md
+
+# 让所有 hook 跑完,不要在第一个 fail 处停(fail_fast=true 会掩盖后续问题)
+fail_fast: false
+
+repos:
+  - repo: local
+    hooks:
+      # === Ruff:lint(自动 --fix) ===
+      - id: ruff-check
+        name: ruff check (--fix)
+        # `>=0.7,<0.15` 兼容任务 "v0.7.x 系列" 的最低要求,同时尊重项目当前 0.14.x
+        entry: uv tool run --from "ruff>=0.7,<0.15" ruff check --fix
+        language: system
+        types_or: [python, pyi]
+        exclude: |
+          (?x)^(
+              tests?/.*|
+              docs?/.*|
+              \.venv/.*|
+              data/.*|
+              scripts?/.*|
+              \.mavis/.*|
+              \.github/.*
+          )$
+
+      # === Ruff:format ===
+      - id: ruff-format
+        name: ruff format
+        entry: uv tool run --from "ruff>=0.7,<0.15" ruff format
+        language: system
+        types_or: [python, pyi]
+        exclude: |
+          (?x)^(
+              tests?/.*|
+              docs?/.*|
+              \.venv/.*|
+              data/.*|
+              scripts?/.*|
+              \.mavis/.*|
+              \.github/.*
+          )$
+
+      # === mypy:严格类型检查(src/cineradar/ 范围) ===
+      - id: mypy
+        name: mypy (strict)
+        # 走项目 venv(mypy + pydantic + sqlalchemy 都在 .venv 里),保证依赖配置与本地/CI 一致
+        entry: uv run mypy
+        language: system
+        # 只在 src/cineradar/ 有变化时才跑
+        files: ^src/cineradar/.*\.py$
+        # 关键:mypy 需要看整个包才能正确分析继承,不能让 pre-commit 传单个 .py 文件
+        pass_filenames: false
+        # 透传 pyproject.toml 的 [tool.mypy] strict 配置 + 检查路径
+        args: ["--config-file=pyproject.toml", "src/cineradar"]
+        # mypy 不支持并发(共享 .mypy_cache)
+        require_serial: true
+
+# 排除规则 — 这些路径不进 pre-commit hook(双保险,各 hook 也都自带 exclude)
+# 注意:CI(`.github/workflows/ci.yml`)会全量跑 ruff check . 和 mypy src/cineradar,不受此处影响
+exclude: |
+  (?x)^(
+      tests?/.*|
+      docs?/.*|
+      \.venv/.*|
+      data/.*|
+      scripts?/.*|
+      \.mavis/.*|
+      \.github/.*|
+      \.git/.*|
+      CHANGELOG\.md|
+      README\.md|
+      uv\.lock
+  )$
