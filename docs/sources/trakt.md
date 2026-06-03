@@ -1,156 +1,231 @@
-# Trakt 数据源(占位)
+# Trakt 数据源
 
-> 状态:🟡 **Phase 2 占位实现**。`name` 已注册到全局表,
-> `fetch()` 当前返回空列表并打 WARN。**不**接真实 API。
-> 完整实装见 [路线图 v0.7](../../README.md#路线图)。
+> 状态:🟢 **v0.7 实装完成**。OAuth2 client credentials 流程 + 3 个榜单端点 +
+> fixture 模式 + 完整测试覆盖。
 
 Trakt([trakt.tv](https://trakt.tv/))是社区驱动的影视追踪服务,
 提供 trending / anticipated / popular / watchlist / calendar 等多类榜单。
-本模块为 CineRadar 的"全网补充"位预留,后续可补到 TMDB 覆盖不到的角度
-(社区口碑、个性化清单等)。
+本适配器在 CineRadar 里作为**全网补充位** — TMDB / TVDB / AniList 覆盖不到的
+社区口碑维度(榜单排名、watchers 数、清单推荐)由 Trakt 提供。
 
 ---
 
-## 1. 当前行为
+## 1. 实装状态
 
-`src/cineradar/sources/trakt.py` 的 `TraktSource`:
+`src/cineradar/sources/trakt.py` 提供两个公开的类:
 
 ```python
 @register_source
 class TraktSource(SourceBase):
+    """真实数据源 — fetch() 调 Trakt API 并转换。"""
     name: ClassVar[str] = "trakt"
 
-    async def fetch(self) -> list[Content]:
-        # 当前:打一条 WARNING,返回 []
-        # 未来:调 Trakt REST API,字段映射成 Content
+@register_source
+class TraktFixtureSource(SourceBase):
+    """从 fixtures/trakt_movies.json 读 mock 数据(--mock-data 用)。"""
+    name: ClassVar[str] = "trakt_fixture"
 ```
 
 行为:
 
-- `python -m cineradar list-sources` → 看到 `trakt` 已注册
-- `python -m cineradar run-once --source trakt` → fetch 返回 `[]`,
-  整个 pipeline 走空数据(没有 errors,没有 notified)
-- `python -m cineradar run-once --source all --mock-data` →
-  `--mock-data` 模式下 `trakt` 没有对应 fixture,会被 CLI 自动跳过,
-  打一行 `[WARN] --source 'trakt' 在 mock 模式下没有 fixture, 自动跳过。`
-
-每个 `TraktSource` 实例只 warn 一次(避免日志洪水)。
+- `python -m cineradar list-sources` → 看到 `trakt` + `trakt_fixture` 都已注册
+- `python -m cineradar run-once --source trakt --notifier console --mock-data`
+  → 走 fixture,8 条 mock 电影拉取 + 通知
+- `python -m cineradar run-once --source trakt` (真实模式,无 API key)
+  → 退出码 2 + 清晰错误提示(跟 TMDB / TVDB 行为一致)
+- `python -m cineradar run-once --source trakt --notifier console`
+  (真实模式,有 API key) → 调真实 API,合并 trending + popular 去重后通知
 
 ---
 
-## 2. 已规划的真实实现要点(Phase 3)
+## 2. 认证 — OAuth2 client credentials 流程
 
-### 2.1 认证
+### 2.1 为什么用 client credentials 而不是 device flow
 
-OAuth 2.0 client credentials flow:
-- `TRAKT_CLIENT_ID` — Trakt 应用 ID(https://trakt.tv/oauth/applications 注册)
-- `TRAKT_CLIENT_SECRET` — Trakt 应用 secret
+| 维度 | Client Credentials | Device Flow |
+| --- | --- | --- |
+| 适用场景 | server-to-server,只读公开数据 | 用户授权读取个人数据 |
+| 用户参与 | **不需要** | 需要在浏览器二次确认 |
+| Token 管理 | 一个 access_token,无 refresh | access + refresh,需轮换 |
+| Trakt 适用范围 | trending / popular / anticipated / calendars | 用户的 watchlist / 历史 |
+| 本适配器场景 | ✅ 完全够用 | ❌ 复杂度无收益 |
+
+本适配器只拉公开榜单,**不需要任何 user 上下文**;client credentials 流程
+最简单、最稳定、不增加任何用户负担。
+
+### 2.2 申请步骤
+
+1. 登录 Trakt → 访问 https://trakt.tv/oauth/applications/new
+2. 填写应用名(随便,例 "CineRadar-personal")→ 提交
+3. 在应用详情页拿到 `Client ID` 和 `Client Secret`
+4. 填到 `.env`:
 
 ```ini
-# .env(未来需要)
+# .env
 TRAKT_CLIENT_ID=your-trakt-client-id
 TRAKT_CLIENT_SECRET=your-trakt-client-secret
 ```
 
-应用只需 client credentials 级别权限(读取公开榜单),不需 user OAuth。
+### 2.3 Token 缓存
 
-### 2.2 计划调用的端点
+OAuth2 token 24h 有效。本客户端:
+
+- **内存缓存**:同一进程内 23h 提前续约(避免边界过期)
+- **磁盘缓存**:`data/trakt_token.json`,跨进程复用
+  - 启动时尝试加载;过期则忽略
+  - 拿到新 token 后立即写盘
+- **锁内串行化**:`_auth_lock` 防止多协程同时去拿 token
+- **401 处理**:token 真的失效时清缓存,业务错误不重试(让用户排查凭据)
+
+---
+
+## 3. 端点
 
 | 端点 | 用途 | 默认页数 |
 | --- | --- | --- |
-| `GET /movies/trending` | 全网 trending 电影(7 天滚动) | 1 页 × 10 条 |
-| `GET /movies/anticipated` | 期待值榜(基于 watchlist 加权) | 1 页 × 10 条 |
-| `GET /movies/popular` | 长期热门(30 天) | 1 页 × 10 条 |
-| `GET /shows/trending` | 剧集 trending | 1 页 × 10 条 |
-| `GET /shows/anticipated` | 剧集期待值榜 | 1 页 × 10 条 |
-| `GET /calendars/all/movies` | 未来 14 天电影日历 | — |
-| `GET /calendars/all/shows` | 未来 14 天剧集日历 | — |
+| `GET /movies/trending` | 全网 trending 电影(7 天滚动) | limit=20 |
+| `GET /movies/popular` | 长期热门(30 天) | limit=20 |
+| `GET /movies/anticipated` | 期待值榜(基于 watchlist 加权) | optional |
 
-`fetch()` 默认会拉 `movies/trending` + `movies/anticipated` +
-`shows/trending` + `shows/anticipated` 这 4 个,通过 `config.options.sections` 裁剪。
+`TraktSource.fetch()` 默认合并 `trending` + `popular`,通过
+`config.sources.trakt.options.sections` 裁剪(可加 `anticipated`)。
 
-### 2.3 字段映射(预期)
+---
 
-Trakt 一条 movie dict 映射到 `Content`:
+## 4. 字段映射
+
+Trakt 的一条 item dict(`/movies/trending` 返回的是
+`{"watchers": int, "movie": {...}}`,antipated / popular 是直接 movie 对象)
+映射到 `Content`:
 
 | Trakt 字段 | Content 字段 | 说明 |
 | --- | --- | --- |
-| `movie.ids.tmdb` | `tmdb_id` (int) | 跨源去重主键 |
-| `movie.ids.imdb` | `imdb_id` (str) | 跨源去重副键 |
 | `movie.ids.trakt` | `external_id` (str) | `(source, external_id)` 唯一 |
-| `movie.title` | `title` (str) | 原样 |
-| `movie.year` | `year` (int) | 原样 |
-| `movie.overview` | `overview` (str) | 原样 |
-| `movie.runtime` | (在 `raw_data` 里) | 分钟,本任务不下沉 |
-| `movie.rating` (0-10) | `vote_average` (float) | 原样 |
-| `movie.genres` (list[str]) | `genres` (JSON) | 原样 |
-| `movie.released` (`YYYY-MM-DD`) | `release_date` (str) | 原样 |
-| 整个 dict | `raw_data` (JSON) | 原样,便于跨源去重 / 字段回溯 |
-| `watchers` / `list_count` / `plays` (榜单字段) | (在 `raw_data` 里) | 本任务不下沉,留作"为什么这条上榜"的诊断 |
+| `movie.ids.tmdb`  | `tmdb_id` (int) | 跨源去重主键 — TMDB fixture 里的同 id 会被合并 |
+| `movie.ids.imdb`  | `imdb_id` (str) | 跨源去重副键 |
+| `movie.title`     | `title` (str) | 原样 |
+| `movie.year`      | `year` (int) | 原样;缺则从 `released` 抽前 4 位 |
+| `movie.overview`  | `overview` (str) | 原样 |
+| `movie.released`  | `release_date` (str) | 原样 |
+| `movie.rating`    | `vote_average` (0-10) | 原样 |
+| `movie.genres`    | `genres` (list[str]) | Trakt 用 slug 形式(例 "sci-fi") |
+| `movie.runtime`   | (在 `raw_data` 里) | 分钟,本任务不下沉 |
+| 整个 `item`        | `raw_data` (JSON) | 保留 watchers / plays / list_count 等榜单字段 |
 | – | `source` | 硬编码 `"trakt"` |
-| – | `type` | `"movie"` / `"tv"`,看 endpoint |
+| – | `type` | 硬编码 `"movie"`(本版本只调 movies 端点) |
 
-### 2.4 限速
-
-Trakt 官方对 GET 限 1000 req/5 min(约 3.3 req/s),POST 更严。
-本适配器计划保守按 **4 req/s** 全局限速,跟 TMDB / TVDB 保持一致。
-`asyncio.Semaphore` + sliding window(参考 `tvdb.py` 的 `_acquire_rate_slot`)。
-
-### 2.5 重试
-
-对 5xx / 429 / 超时用 tenacity 重试 3 次(指数退避 1s/2s/4s);
-429 严格遵守 `Retry-After` header。
+跨源去重示例:Trakt 拿到 `tmdb_id=603` 的电影,而 TMDB fixture 里同 id
+的电影已经在库里,`Deduplicator.upsert` 会按 `tmdb_id` 命中,
+调用 `merge_contents` 合并两条记录(取最高 vote_average、最长 overview、跨源 ID 并集等)。
 
 ---
 
-## 3. CLI 用法(当前)
+## 5. 限速
+
+Trakt 官方对 GET 限 1000 req/5 min(约 3.3 req/s);带 POST 的限速更严。
+本适配器保守按 **4 req/s** 全局限速,跟 TMDB / TVDB 保持一致 —
+留 1.2x 余量,且不 burst 把 5min 窗口打爆。
+
+实现:`asyncio.Lock` + sliding window(参考 `tvdb.py` 的
+`_acquire_rate_slot`)— 队列记最近 1s 内的时间戳,满了 sleep 到最早
+一个时间戳的 1s 之后。
+
+测试覆盖:`tests/test_source_trakt.py::TestRateLimit::test_burst_is_throttled`
+(8 个并发请求,限速 4/s,验证至少 1s 完成)。
+
+---
+
+## 6. 重试
+
+对 5xx / 超时 / 429 用 `tenacity` 重试 3 次:
+
+| 状态 | 行为 |
+| --- | --- |
+| 5xx (500-599) | 重试,指数退避 1s / 2s / 4s |
+| 超时 (`httpx.TimeoutException` / `HTTPError`) | 重试,指数退避 |
+| 429 限流 | 重试,**严格遵守 `Retry-After` 头**(秒数) |
+| 401 Unauthorized | 不重试(语义错误,清 token 缓存) |
+| 4xx (非 401 / 429) | 不重试,直接抛 `SourceError` |
+
+测试覆盖:`tests/test_source_trakt.py::TestRetry`:
+- 5xx 后 success
+- 5xx 耗尽 → SourceError
+- 429 + Retry-After=0 → 重试 1 次后 success
+- 4xx 不重试
+- 超时耗尽 → SourceError
+
+---
+
+## 7. CLI 用法
 
 ```bash
-# 跑 trakt 占位(返回空,不报错)
-python -m cineradar run-once --source trakt
+# 1) 真实模式(需要 TRAKT_CLIENT_ID + TRAKT_CLIENT_SECRET)
+uv run python -m cineradar run-once --source trakt --notifier console
 
-# all + mock-data 时 trakt 被自动跳过
-python -m cineradar run-once --source all --notifier console --mock-data
-# [INFO] mock 模式下跳过了 1 个无 fixture 的 source: ['trakt']
+# 2) Mock 模式(无 API key,走 fixture)
+uv run python -m cineradar run-once --source trakt --notifier console --mock-data
+
+# 3) Mock + 全部 source(all 模式下 trakt 也走 fixture)
+uv run python -m cineradar run-once --source all --notifier console --mock-data
+
+# 4) 多源 + 跨源去重(同 id 在 trakt 和 tmdb fixture 里都会被合并)
+uv run python -m cineradar run-once --source trakt --source tmdb --mock-data
 ```
 
-> 当前真实实现尚未写出,`fetch()` 不发任何网络请求,
-> 所以 TraktSource 在不接 API key 的情况下就能跑(空跑)。
+退出码:
+
+| 场景 | 退出码 |
+| --- | --- |
+| 全部成功 | 0 |
+| 真实模式无 API key | 2(配置缺失) |
+| API 5xx 耗尽 / 网络断 | 1(运行时失败) |
 
 ---
 
-## 4. 配置覆盖(为未来准备)
+## 8. 配置覆盖
 
 `config/default.yaml`:
 
 ```yaml
 sources:
   trakt:
-    enabled: true          # 默认开;无 API key 时 fetch 仍返回 []
+    enabled: true
     type: movie
     schedule: "0 11 * * *"
-    options: {}            # 未来可填 sections / rate_limit / page_size
+    client_id_env: TRAKT_CLIENT_ID
+    client_secret_env: TRAKT_CLIENT_SECRET
+    options:
+      limit: 20
+      sections: [trending, popular]   # 可加 anticipated
 ```
 
-真实实现后,用户填 `.env` 加 `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET`,
-无需改 YAML。
+在 `config/local.yaml` 里覆盖 `limit` / `sections`,无需改 `.env`。
+填好 `.env` 即可启用真实 API。
 
 ---
 
-## 5. 错误处理(当前)
+## 9. 错误处理总结
 
-由于 `fetch()` 直接返回 `[]`,`run-once --source trakt` 不会触发任何错误,
-但**也不会拉到任何内容** — 这是预期的占位行为。
+| 错误 | 抛错 | 重试 |
+| --- | --- | --- |
+| 缺 `client_id` / `client_secret` | `SourceError` | 不重试 |
+| 401 (凭据错 / token 失效) | `SourceError` | 不重试 + 清缓存 |
+| 4xx (其他) | `SourceError` | 不重试 |
+| 5xx 耗尽 | `SourceError("重试 3 次后仍失败")` | 3 次指数退避 |
+| 429 耗尽 | `SourceError("限流 3 次后仍失败")` | 3 次 + Retry-After |
+| 超时耗尽 | `SourceError("重试 3 次后仍失败")` | 3 次指数退避 |
 
-如果将来 `TRAKT_CLIENT_ID` 缺失,实装后应在 `TraktSource.__init__` 抛
-`SourceError`,CLI 会打清晰的错误消息并退出码 2(模式同 TMDB / TVDB)。
+任意 source 失败都会被 `ContentPipeline` 隔离 — 该 source 进 `errors` 列表,
+其他 source 继续。
 
 ---
 
-## 6. 相关链接
+## 10. 相关链接
 
 - Trakt API 文档: https://trakt.docs.apiary.io/
-- OAuth 应用注册: https://trakt.tv/oauth/applications
+- OAuth 应用注册: https://trakt.tv/oauth/applications/new
 - 端点索引: https://trakt.docs.apiary.io/#reference/movies
 - 限速策略: https://trakt.docs.apiary.io/#introduction/rate-limiting
-- 占位实现: `src/cineradar/sources/trakt.py`(70 行)
+- 实装: `src/cineradar/sources/trakt.py`(754 行)
+- 测试: `tests/test_source_trakt.py`(34 用例)
+- Fixture: `src/cineradar/fixtures/trakt_movies.json`(8 条 mock 电影)

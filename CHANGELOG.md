@@ -5,6 +5,61 @@ CineRadar 项目的所有重要变更记录。
 
 ---
 
+## [Unreleased] — v0.7 Trakt 真实源 + RSS 兜底源
+
+### Added
+- **Trakt 真实源**(`src/cineradar/sources/trakt.py`,754 行):
+  OAuth2 client credentials 流程,trending / popular / anticipated 端点,
+  4 req/s 限速,3 次重试(5xx / 超时 / 429 守 Retry-After),内存 + 磁盘双层
+  token 缓存(`data/trakt_token.json`),完整 34 用例测试。
+- **RSS 兜底源**(`src/cineradar/sources/rss.py`,393 行):
+  feedparser 解析,每 feed 1 req/s 限速,单 feed / 单 entry 失败隔离,
+  28 用例测试。
+- `src/cineradar/fixtures/trakt_movies.json` — 8 条 mock 电影(Dune / Oppenheimer / Poor Things / Spider-Verse / etc.)
+- `src/cineradar/fixtures/rss_feeds.json` — 2 个 mock feed,5 条 entry
+- `tests/test_source_trakt.py`(34 用例)+ `tests/test_source_rss.py`(28 用例)
+- `docs/sources/trakt.md` 重写(OAuth 流程 + 端点 + 限速 + 错误处理)
+- `docs/sources/rss.md` 新增(配置 feeds + signature + 兜底场景说明)
+- `pyproject.toml` + `uv.lock`:`feedparser>=6.0` 运行时依赖;`types-PyYAML` dev 依赖
+
+### Changed
+- `config/default.yaml`:`sources.trakt` 加 `client_id_env` / `client_secret_env`;
+  `sources.rss` 已有 feeds 字段(本任务启用)
+- `src/cineradar/sources/__init__.py`:import `rss` 模块
+- `src/cineradar/pipeline.py`:`MOCK_SOURCE_MAPPING` 加 `trakt` + `rss`
+- `src/cineradar/cli.py`:`_build_real_source` 加 trakt / rss 真实构造分支
+- `tests/test_integration_v2.py`:`TestTraktPlaceholder` 改契约(无 API key
+  → `SourceError`,被 pipeline 隔离,不再"静默跳过")
+- `README.md` 路线图 v0.7 划掉打勾,数据源表加 Trakt / RSS 行
+- `README.md` 模块清单里 src/cineradar/ 行数 + tests/ 用例数更新
+
+### Fixed
+- **质量门(必保)**:ruff 7 + mypy 17 全部清零(原 e2e-validation 报告的"必须
+  0 错"硬要求)。本任务 commit `1dc153f` 一次到位 — pytest 仍 100% 绿。
+  - ruff 7:dedup.py SIM103 / notifiers/console.py SIM105 / sources/tmdb.py
+    N818 / sources/tvdb.py 2× N818 / tests/test_dedup.py F841 /
+    tests/test_notifier_telegram.py N802
+  - mypy 17:config.py / subscriptions.py `import-untyped`(types-PyYAML 装);
+    logger.py StructlogError 加 type: ignore + cast;tvdb.py / tmdb.py /
+    anilist.py 加 `ClassVar[str]` 给 `name`;tvdb.py cast token;telegram.py
+    cast resp.json;cli.py 删 unused-ignore + cast test_send;pipeline.py 加
+    ClassVar;anilist.py 收紧 typing
+
+### 测试
+- 旧 470 → 新 **532 用例,all pass in 84.91s**
+- ruff check . : **0 errors**
+- mypy src/cineradar : **0 errors (25 source files)**
+
+### Verified run-once 输出(mock 模式)
+- `--source trakt --notifier console --mock-data` → 8 fetched, 8 new,
+  8 notified(8 条 mock 电影)
+- `--source rss --notifier console --mock-data` → 5 fetched, 5 new,
+  5 notified(5 条 mock entries)
+- `--source trakt --source rss --notifier console --mock-data` →
+  13 fetched, 13 deduplicated(第二跑,内容已在库里)
+
+---
+
 ## [Unreleased] — Phase 2.1 文档收尾
 
 ### Added

@@ -6,12 +6,12 @@
 通过多源采集 + 跨源去重 + 关键词过滤,把"你关心的新片"精准推送到
 Telegram / 飞书 / 邮件等渠道。
 
-- **当前状态**:Phase 2 完成,3 个真实数据源(TMDB / TVDB / AniList)
-  + 1 个 Trakt 占位 + 4 个通知渠道(Console / Telegram / 飞书 / 邮件)
+- **当前状态**:v0.7 完成,5 个真实数据源(TMDB / TVDB / AniList / **Trakt** / **RSS**)
+  + 5 个 fixture mock 源 + 4 个通知渠道(Console / Telegram / 飞书 / 邮件)
   + 订阅规则 + 跨源去重 + 端到端 `ContentPipeline`。
-- **代码量**: `src/cineradar/` 约 4500 行,`tests/` 约 220 个测试用例。
+- **代码量**: `src/cineradar/` 约 8500 行,`tests/` 约 532 个测试用例。
 - **依赖**:Python 3.11+ / httpx / SQLAlchemy 2 async / APScheduler / structlog /
-  tenacity / aiosmtplib。**无需**任何外部数据库,默认 SQLite。
+  tenacity / aiosmtplib / feedparser。**无需**任何外部数据库,默认 SQLite。
 
 ---
 
@@ -40,7 +40,8 @@ flowchart LR
         TMDB[TMDB 电影]
         TVDB[TVDB 剧集]
         AniList[AniList 动漫]
-        Trakt[Trakt 综合<br/>占位]
+        Trakt[Trakt 电影<br/>OAuth2]
+        RSS[RSS 兜底<br/>feedparser]
     end
 
     subgraph Pipeline[ContentPipeline]
@@ -75,7 +76,7 @@ flowchart LR
 
 **单次 `run-once` 的数据流**(`src/cineradar/pipeline.py`):
 
-1. 对每个 source 调 `source.fetch()` 拉原始内容(TMDB / TVDB / AniList / Trakt / fixture)
+1. 对每个 source 调 `source.fetch()` 拉原始内容(TMDB / TVDB / AniList / Trakt / RSS / fixture)
 2. 对每条 `Content` 调 `Deduplicator.upsert()` 写 `content` 表;`is_new=True` 的进入下一步
 3. (可选) 用 `SubscriptionEngine` 按订阅规则过滤新内容 — 命中至少一条规则才进通知环节
 4. 过滤掉"最近 24h 内已通过同渠道成功通知过"的内容
@@ -94,7 +95,8 @@ flowchart LR
 | [TMDB](docs/sources/tmdb.md) | 电影 | REST v3 | v3 API Key / v4 Bearer | ✅ 完整 |
 | [TVDB](docs/sources/tvdb.md) | 剧集 | REST v4 | API Key + Patron PIN(JWT) | ✅ 完整 |
 | [AniList](docs/sources/anilist.md) | 动漫 | GraphQL | token 可选(匿名 30/min,带 token 90/min) | ✅ 完整 |
-| [Trakt](docs/sources/trakt.md) | 电影/剧集 | REST v2 | OAuth (待实装) | 🟡 占位,`fetch()` 返回 `[]` |
+| [Trakt](docs/sources/trakt.md) | 电影 | REST v2 | OAuth2 client credentials(`TRAKT_CLIENT_ID` + `TRAKT_CLIENT_SECRET`) | ✅ 完整 |
+| [RSS](docs/sources/rss.md) | 任意 | RSS / Atom | 无(公开协议) | ✅ 完整 |
 | `*_fixture` | — | 本地 JSON | 无 | ✅ mock 演示用 |
 
 每个 source 都有对应的 `*_fixture` mock 版本(读 `src/cineradar/fixtures/*.json`),
@@ -185,8 +187,8 @@ CineRadar/
 │   ├── exceptions.py               # 异常体系
 │   ├── logger.py                   # structlog 配置
 │   ├── sources/                    # 数据源适配器
-│   │   ├── tmdb.py / tvdb.py / anilist.py / trakt.py
-│   │   └── fixtures/               # mock JSON(tmdb_movies / tvdb_shows / anilist_anime)
+│   │   ├── tmdb.py / tvdb.py / anilist.py / trakt.py / rss.py
+│   │   └── fixtures/               # mock JSON(tmdb_movies / tvdb_shows / anilist_anime / trakt_movies / rss_feeds)
 │   └── notifiers/                  # 通知渠道
 │       ├── console.py / telegram.py / feishu.py / email.py
 ├── tests/                          # ~220 用例
@@ -228,7 +230,8 @@ CineRadar/
 - [x] v0.4 — ContentPipeline + APScheduler 封装
 - [x] v0.5 — TVDB / AniList 真实源 + 飞书 / 邮件 / Console notifier
 - [x] v0.6 — 订阅规则(关键词 / 类型 / 地区 / 评分 / 年份)+ Trakt 占位
-- [ ] v0.7 — Trakt 真实实现 + RSS 兜底源
+- [x] v0.7 — Trakt 真实实现(OAuth2 client credentials)+ RSS 兜底源(feedparser)
+- [ ] v0.8 — quality gate 收紧(ruff / mypy 0 错已在 v0.7 完成,下版本加 pre-commit + CI)
 - [ ] v1.0 — Web 控制台(浏览历史 / 订阅管理 / 收藏)
 
 ---
