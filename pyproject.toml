@@ -121,3 +121,9 @@ strict = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 ignore_missing_imports = true
+
+[dependency-groups]
+dev = [
+    "feedparser>=6.0.12",
+    "types-pyyaml>=6.0.12.20260518",
+]

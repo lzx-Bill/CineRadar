@@ -18,6 +18,7 @@ Windows 默认 stdout 编码是 GBK(cp936),无法编码 emoji / 区块字符。�
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from typing import ClassVar
 
@@ -30,11 +31,9 @@ _log = get_logger("cineradar.notifiers.console")
 
 def _ensure_utf8_stdout() -> None:
     """Best-effort 把 stdout 切到 UTF-8,Windows GBK 终端也支持。"""
-    try:
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    except (AttributeError, ValueError):
-        # Python < 3.7 / 已经被占用 → 改不了也无伤大雅
-        pass
+    # Python < 3.7 / 已经被占用 → 改不了也无伤大雅
+    with contextlib.suppress(AttributeError, ValueError):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
 
 
 @register_notifier

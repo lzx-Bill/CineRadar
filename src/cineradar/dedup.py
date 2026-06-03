@@ -97,9 +97,8 @@ def _should_keep(ch: str) -> bool:
         return True
     if 0xA960 <= cp <= 0xA97F:  # Hangul Jamo Extended-A
         return True
-    if 0xD7B0 <= cp <= 0xD7FF:  # Hangul Jamo Extended-B
-        return True
-    return False
+    # Hangul Jamo Extended-B(最后一个分支,直接返回条件)
+    return 0xD7B0 <= cp <= 0xD7FF
 
 
 def normalize_title(title: str) -> str:

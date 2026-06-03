@@ -40,7 +40,7 @@ import os
 import time
 from collections import deque
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar, cast
 
 import httpx
 from tenacity import (
@@ -85,11 +85,11 @@ class _TVDBServerError(Exception):
     """TVDB 5xx 响应(可重试)。"""
 
 
-class _TVDBTimeout(Exception):
+class _TVDBTimeoutError(Exception):
     """请求超时(可重试)。"""
 
 
-class _TVDBRateLimited(Exception):
+class _TVDBRateLimitedError(Exception):
     """TVDB 429 限流(可重试;遵守 Retry-After)。
 
     携带 ``retry_after`` 字段,tenacity 的 wait 函数会读取它来 sleep。
@@ -109,7 +109,7 @@ def _wait_for_retry(retry_state: Any) -> float:
     """
     if retry_state.outcome is not None and retry_state.outcome.failed:
         exc = retry_state.outcome.exception()
-        if isinstance(exc, _TVDBRateLimited):
+        if isinstance(exc, _TVDBRateLimitedError):
             return exc.retry_after
     # 复用 tenacity 自带的指数退避实现
     return wait_exponential(multiplier=1, min=1, max=4)(retry_state)
@@ -229,6 +229,8 @@ class TVDBClient:
                 raise SourceError(
                     f"TVDB 登录响应无 token: {resp.text[:300]}"
                 )
+            # TVDB 的 token 在响应里是 str;mypy 标 Any → str 是合理 cast
+            token = cast(str, token)
 
             self._jwt = token
             self._jwt_expires_at = time.monotonic() + self._jwt_ttl
@@ -279,7 +281,7 @@ class TVDBClient:
             stop=stop_after_attempt(self._max_retries),
             wait=_wait_for_retry,
             retry=retry_if_exception_type(
-                (_TVDBServerError, _TVDBTimeout, _TVDBRateLimited)
+                (_TVDBServerError, _TVDBTimeoutError, _TVDBRateLimitedError)
             ),
             reraise=False,  # 耗尽时 tenacity 抛 RetryError,我们外面包 SourceError
         )
@@ -304,10 +306,10 @@ class TVDBClient:
                         else:
                             raise SourceError(f"不支持的 HTTP method: {method}")
                     except httpx.TimeoutException as e:
-                        raise _TVDBTimeout(str(e)) from e
+                        raise _TVDBTimeoutError(str(e)) from e
                     except httpx.HTTPError as e:
                         # 网络层错误(连接重置 / DNS 失败 / TLS 错误)统一按超时处理
-                        raise _TVDBTimeout(str(e)) from e
+                        raise _TVDBTimeoutError(str(e)) from e
 
                     if resp.status_code == 429:
                         # 解析 Retry-After(秒数或 HTTP-date 都可能)
@@ -322,7 +324,7 @@ class TVDBClient:
                         if resp.headers.get("Authorization") is None and "Unauthorized" in resp.text:
                             self._jwt = None
                             self._jwt_expires_at = 0.0
-                        raise _TVDBRateLimited(
+                        raise _TVDBRateLimitedError(
                             retry_after,
                             f"TVDB {path} 429, Retry-After={retry_after}s",
                         )
@@ -352,7 +354,7 @@ class TVDBClient:
         except RetryError as e:
             last = e.last_attempt.exception() if e.last_attempt else None
             # 429 耗尽:特殊提示
-            if isinstance(last, _TVDBRateLimited):
+            if isinstance(last, _TVDBRateLimitedError):
                 raise SourceError(
                     f"TVDB {path} 限流 {self._max_retries} 次后仍失败:"
                     f"Retry-After={last.retry_after}s"
@@ -599,7 +601,7 @@ class TVDBShowSource(SourceBase):
         TVDB overview / name 的语言(部分端点支持)。
     """
 
-    name: str = "tvdb"
+    name: ClassVar[str] = "tvdb"
 
     def __init__(self, config: Any = None) -> None:
         super().__init__(config)

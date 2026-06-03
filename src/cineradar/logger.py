@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import sys
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 import structlog
 
@@ -52,7 +52,7 @@ def configure_logging(
                 *shared_processors,
                 structlog.dev.ConsoleRenderer(colors=True),
             ]
-        except (ImportError, structlog.exceptions.StructlogError):
+        except (ImportError, structlog.exceptions.StructlogError):  # type: ignore[attr-defined]
             processors = [
                 *shared_processors,
                 structlog.processors.KeyValueRenderer(
@@ -73,7 +73,9 @@ def configure_logging(
 
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
-    return structlog.get_logger(name) if name else structlog.get_logger()
+    if name:
+        return cast(structlog.stdlib.BoundLogger, structlog.get_logger(name))
+    return cast(structlog.stdlib.BoundLogger, structlog.get_logger())
 
 
 __all__ = ["configure_logging", "get_logger"]

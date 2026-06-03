@@ -351,7 +351,7 @@ def run_once_cmd(
         # 优先级:--subscriptions 命令行参数 > cfg.subscriptions.enabled 开关
         # (命令行参数显式开启也强制加载 — 跟"显式 > 隐式"原则一致)
         if subscriptions_path is not None:
-            sub_path = Path(subscriptions_path)  # type: ignore[name-defined]
+            sub_path = Path(subscriptions_path)
             cfg_dir = _find_config_dir()
             if not sub_path.is_absolute():
                 # 相对路径:相对 CWD
@@ -480,7 +480,7 @@ def test_notify_cmd(notifier: str) -> None:
     # 4) 实际发送
     async def _run() -> bool:
         try:
-            return await test_send()
+            return bool(await test_send())
         finally:
             aclose = getattr(instance, "aclose", None)
             if aclose is not None:

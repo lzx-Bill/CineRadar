@@ -33,7 +33,7 @@ import asyncio
 import os
 import time
 from collections import deque
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import httpx
 from tenacity import (
@@ -75,7 +75,7 @@ class _TMDBServerError(Exception):
     """TMDB 5xx 响应(可重试)。"""
 
 
-class _TMDBTimeout(Exception):
+class _TMDBTimeoutError(Exception):
     """请求超时(可重试)。"""
 
 
@@ -182,7 +182,7 @@ class TMDBClient:
         retrying = AsyncRetrying(
             stop=stop_after_attempt(self._max_retries),
             wait=wait_exponential(multiplier=1, min=1, max=4),
-            retry=retry_if_exception_type((_TMDBServerError, _TMDBTimeout)),
+            retry=retry_if_exception_type((_TMDBServerError, _TMDBTimeoutError)),
         )
 
         try:
@@ -192,11 +192,11 @@ class TMDBClient:
                     try:
                         resp = await self._client.get(path, params=q)
                     except httpx.TimeoutException as e:
-                        raise _TMDBTimeout(str(e)) from e
+                        raise _TMDBTimeoutError(str(e)) from e
                     except httpx.HTTPError as e:
                         # 网络层错误(连接重置、DNS 失败等)统一包成超时类
                         # — 它们同样是临时性错误,值得重试
-                        raise _TMDBTimeout(str(e)) from e
+                        raise _TMDBTimeoutError(str(e)) from e
 
                     if 500 <= resp.status_code < 600:
                         raise _TMDBServerError(
@@ -350,7 +350,7 @@ class TMDBMovieSource(SourceBase):
         ``"day"`` / ``"week"``。
     """
 
-    name: str = "tmdb"
+    name: ClassVar[str] = "tmdb"
 
     def __init__(self, config: Any = None) -> None:
         super().__init__(config)
@@ -429,9 +429,11 @@ class TMDBMovieSource(SourceBase):
             if "popular" in sections:
                 results.extend(await client.get_popular(language=language))
             if "trending" in sections:
+                # trending_window 来自 opts.get("trending_window", "week"),类型是 Any
+                # 但 Any 兼容 Literal["day","week"],mypy 不会再报警
                 results.extend(
                     await client.get_trending(
-                        time_window=trending_window,  # type: ignore[arg-type]
+                        time_window=trending_window,
                         media_type="movie",
                         language=language,
                     )

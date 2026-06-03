@@ -477,7 +477,7 @@ class FixtureSource(SourceBase):
     以便测试 fixture 中"看似重复"的条目(同 id 不同字段)能被正确合并。
     """
 
-    name: str = "tmdb_fixture"
+    name: ClassVar[str] = "tmdb_fixture"
 
     def __init__(self, config: Any = None) -> None:
         super().__init__(config)
@@ -540,7 +540,7 @@ class TVDBFixtureSource(SourceBase):
     ``tvdb_id`` / ``siteRating`` 等)。
     """
 
-    name: str = "tvdb_fixture"
+    name: ClassVar[str] = "tvdb_fixture"
 
     def __init__(self, config: Any = None) -> None:
         super().__init__(config)
@@ -598,7 +598,7 @@ class AniListFixtureSource(SourceBase):
     ``averageScore`` 等与真实 API 一致。
     """
 
-    name: str = "anilist_fixture"
+    name: ClassVar[str] = "anilist_fixture"
 
     def __init__(self, config: Any = None) -> None:
         super().__init__(config)

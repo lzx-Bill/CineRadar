@@ -46,7 +46,7 @@ import asyncio
 import os
 import time
 from collections import deque
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 from tenacity import (
@@ -496,7 +496,14 @@ class AniListClient:
         page_obj = data.get("Page") or {}
         schedules = page_obj.get("airingSchedules") or []
         # 提取内嵌的 media(airing 路径只靠 media.id 去重)
-        return [s.get("media") for s in schedules if isinstance(s, dict)]
+        # 注意:feedparser 风格的 None 过滤不可用,我们用 cast 保持 list 元素为 dict
+        result: list[dict[str, Any]] = []
+        for s in schedules:
+            if isinstance(s, dict):
+                m = s.get("media")
+                if isinstance(m, dict):
+                    result.append(m)
+        return result
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -568,7 +575,12 @@ def _extract_studios(studios: dict[str, Any] | None) -> list[str] | None:
     if not isinstance(studios, dict):
         return None
     nodes = studios.get("nodes") or []
-    names = [n.get("name") for n in nodes if isinstance(n, dict) and n.get("name")]
+    names: list[str] = []
+    for n in nodes:
+        if isinstance(n, dict):
+            v = n.get("name")
+            if isinstance(v, str):
+                names.append(v)
     return names or None
 
 
@@ -647,7 +659,7 @@ class AniListAnimeSource(SourceBase):
         想拉取哪些部分;可裁剪。
     """
 
-    name: str = "anilist"
+    name: ClassVar[str] = "anilist"
 
     def __init__(self, config: Any = None) -> None:
         super().__init__(config)

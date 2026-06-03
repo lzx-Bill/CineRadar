@@ -576,7 +576,6 @@ class TestEndToEndDedup:
         assert merged.raw_data["tvdb_meta"]["episodes"] == 1
 
         # 数据库只有一条
-        repo = ContentRepository(in_memory_db)
         from sqlalchemy import func, select
 
         from cineradar.db_models import Content as ContentModel

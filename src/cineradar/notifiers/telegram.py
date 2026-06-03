@@ -19,7 +19,7 @@ import os
 import time
 from collections import deque
 from datetime import datetime
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import httpx
 from tenacity import (
@@ -294,7 +294,7 @@ class TelegramNotifier(NotifierBase):
                 response=resp,
             )
 
-        return resp.json()
+        return cast(dict[str, Any], resp.json())
 
     # ------------------------------------------------------------------
     # Message formatting

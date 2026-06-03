@@ -233,7 +233,7 @@ class TestRegistration:
 
 class TestApiCalls:
     pytestmark = pytest.mark.asyncio
-    async def test_send_posts_to_sendMessage(
+    async def test_send_posts_to_sendmessage(
         self, notifier: TelegramNotifier, sample_content: Content
     ) -> None:
         with respx.mock(base_url=TELEGRAM_API_BASE) as router:
