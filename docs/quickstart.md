@@ -27,7 +27,7 @@ uv sync
 
 ```bash
 $ uv run python -m cineradar --version
-cineradar, version 0.1.0
+cineradar, version 0.2.0
 ```
 
 ---
@@ -57,15 +57,18 @@ $ uv run python -m cineradar list-sources
 === 已注册数据源 ===
   - anilist
   - anilist_fixture
+  - rss
+  - rss_fixture
   - tmdb
   - tmdb_fixture
   - trakt
+  - trakt_fixture
   - tvdb
   - tvdb_fixture
 ```
 
-7 个 source:**4 个真实**(tmdb / tvdb / anilist / trakt 占位)
-+ **3 个 fixture**(对应 `*_fixture` mock,跑 `--mock-data` 时用)。
+10 个 source:**5 个真实**(tmdb / tvdb / anilist / trakt / rss)
++ **5 个 fixture**(对应 `*_fixture` mock,跑 `--mock-data` 时用)。
 
 ---
 
@@ -181,9 +184,9 @@ $ uv run python -m cineradar run-once \
 预期输出:
 
 ```
-[INFO] --source all 展开为: ['tmdb', 'tvdb', 'anilist', 'trakt']
-[run-once] sources=['tmdb_fixture', 'tvdb_fixture', 'anilist_fixture'] notifiers=['console'] ...
-[WARN] --source 'trakt' 在 mock 模式下没有 fixture, 自动跳过。
+[INFO] --source all 展开为: ['tmdb', 'tvdb', 'anilist', 'trakt', 'rss']
+[run-once] sources=['tmdb_fixture', 'tvdb_fixture', 'anilist_fixture', 'trakt_fixture'] notifiers=['console'] ...
+[rss_fixture] 无 enabled 跳过(默认 rss.enabled=false)
 
 ┌─ 🎬 新片速递 ─────────────────────
 │ 标题:黑客帝国 (1999)
@@ -194,25 +197,30 @@ $ uv run python -m cineradar run-once \
 ┌─ 🎬 新片速递 ─────────────────────
 │ 标题:Dandadan (2024)
 ... (AniList 3 张)
+┌─ 🎬 新片速递 ─────────────────────
+│ 标题:Dune: Part Two (2024)
+... (Trakt 8 张)
 
 Pipeline result:
-  fetched      = 14
-  new          = 13
+  fetched      = 22
+  new          = 21
   deduplicated = 1
-  filtered     = 0
-  notified     = 13
+  filtered     = 17
+  notified     = 4
   failed       = 0
 
 Per-source breakdown:
-  tmdb_fixture: fetched=8 new=7 dedup=1 filtered=0 notified=7 failed=0
+  tmdb_fixture: fetched=8 new=7 dedup=1 filtered=7 notified=0 failed=0
   tvdb_fixture: fetched=3 new=3 dedup=0 filtered=0 notified=3 failed=0
-  anilist_fixture: fetched=3 new=3 dedup=0 filtered=0 notified=3 failed=0
+  anilist_fixture: fetched=3 new=3 dedup=0 filtered=2 notified=1 failed=0
+  trakt_fixture: fetched=8 new=8 dedup=0 filtered=8 notified=0 failed=0
 
-[INFO] mock 模式下跳过了 1 个无 fixture 的 source: ['trakt']
+[INFO] rss.enabled=false 已跳过
 ```
 
-> 4 个 source 跑下来共 14 条内容(8+3+3);trakt 占位没 fixture 被自动跳过。
+> 5 个 source 跑下来共 22 条内容(8+3+3+8);`rss` 默认 disabled 跳过(在 `config/default.yaml` 改 `rss.enabled=true` + 填 feeds URL 才启用)。
 > 退出码 0 = 全部成功。
+> 17 条被默认订阅规则过滤(高分 tv/anime 命中 4 条:TVDB 3 + AniList 1)。
 
 ---
 

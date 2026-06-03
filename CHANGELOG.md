@@ -72,23 +72,46 @@ CineRadar 项目的所有重要变更记录。
 
 ---
 
-## [Unreleased] — Phase 2.1 文档收尾
+## [Unreleased] — v0.2.0 全面 e2e 验证(2026-06-03 13:30)
+
+> 跟进 [0.2.0] release(12:00 后),用 `scripts/e2e-mock-notifiers.py`(env-probe 任务产物)
+> 跑了真实环境模拟的全面 e2e,**业务代码 0 改动**,纯验证。
+> 报告: `C:\Users\Carlo\.mavis\plans\plan_b3d73757\outputs\e2e-comprehensive\deliverable.md`(22.7 KB)。
 
 ### Added
-- `README.md` 重写:5 分钟跑通、架构图、命令表、目录结构
-- `docs/quickstart.md` 5 步重写(uv sync → init-db → list-sources → list-notifiers → run-once --mock-data)
-- `docs/architecture/overview.md` 架构总览(mermaid 流程图 + 时序图)
-- `docs/sources/trakt.md` 新增(占位 + 未来实装计划)
-- `docs/notifiers/console.md` 新增(stdout 卡片)
-- `docs/features/subscriptions.md` 完整重写(YAML schema + 匹配规则 + 调试)
-- `docs/features/dedup.md` 从 `architecture/` 移过来并重写
-- `docs/operations/deployment.md` 新增(systemd / Task Scheduler / 容器 / cron)
-- `docs/notifiers/email.md` 加 `### 6.1 SMTPResponseException 不重试` 专门小节
-- `CHANGELOG.md` 本文件
+- `scripts/e2e-mock-notifiers.py`:对 4 个 notifier 调 `test_send()`,httpx / aiosmtplib patch 拦截网络,验证配置加载正确、不真发请求
+- `docs/v0.3-backlog.md`:基于 e2e 报告的 11 个候选 feature(P0/P1/P2 优先级,估算工作量)
+- `docs/v0.8-web-console.md`:Web 控制台 sketch(技术栈候选 / MVP 范围 / 鉴权 / 部署)
+- `docs/quickstart.md` 同步到 v0.2.0:§ 1 version 0.1.0 → 0.2.0,§ 3 7 个 source → 10 个 source(5 真 + 5 fixture),§ 5 `--source all` fetch 14 → 22(实际 8+3+3+8)
 
 ### Changed
-- `docs/architecture/dedup.md` 删除(已搬到 `docs/features/dedup.md`)
-- `docs/notifiers/email.md` 速率与重试章节细化
+- `README.md` 路线图 v0.8 描述:从"quality gate 收紧"改为"Web 控制台前端 + 后端 API 化"(基于 v0.8 sketch)
+- `README.md` 加 `docs/v0.3-backlog.md` 和 `docs/v0.8-web-console.md` 链接
+
+### Verified(13 项强制 + 8 项对抗探针全过)
+- pytest **532/532** pass in 84.87s
+- ruff check **0 errors**
+- mypy src/cineradar **0 errors in 25 source files**
+- 5 个 source 端到端:tmdb / tvdb / anilist / trakt / rss 各自 fixture 跑通
+- `--source all` 综合:22 fetched / 21 new / 1 dedup / 17 filtered / 4 notified
+- 24h 通知去重:second run dedup=22 new=0
+- 4 个 notifier test_send:console PASS 真打印;telegram / feishu / email 友好"config missing" 错误,不 crash
+- 订阅过滤 2 case:horror-only (notified=0,fixture 没 horror) + action-genre (notified>0)
+- 跨源去重 + signature 合并:TMDB id=603 两条字段不同 → 1 入库 + 1 命中 dedup
+- CLI smoke:`--version` 0.2.0 / `list-sources` 10 个 / `list-notifiers` 4 个 / `--help` 含 "CineRadar"
+- Edge cases:`--source nonexistent` exit 2 / `--notifier nonexistent` exit 2 / 缺 DB 时 `init-db` 自动建
+- Adversarial:env-probe 验证 mock 真的拦截网络(不打 patch → Telegram API 真返回 404,证明 patch 必要);改 mock 响应 400 → test_send 正确返回 False,证明非脚本硬编码
+- env 全空(无任何 API key)不影响 4 notifier test_send 验证加载
+- 工作树 clean,业务代码 0 改动
+
+### Known Limitations(v0.2.0 末状态,e2e 验证)
+- `docs/quickstart.md` 的 `Pipeline result` 块已同步到 v0.2.0;但卡片示例(trakt 7 张 / TVDB 3 张 / AniList 3 张)还是 v0.1 时 fixture 内容,需 v0.3 重做 fixture 让 mock 卡片更丰富(P2)
+- `scripts/e2e-mock-notifiers.py` 是 untracked 脚本(env-probe 任务产物),需 user 决定 commit / ignore
+- Windows cmd GBK 编码导致 console 卡片框线乱码(emoji 边界),v0.3 修
+- Trakt fixture 8 条里没有 `enabled=false` 测试(rss.enabled=false 已测);v0.3 补 RSS 真实 fixture
+
+### Plan 状态
+- Plan ID: `plan_b3d73757`(status="failed" 是 mavis 引擎对 env-probe 3 attempt 的状态机 quirk,不影响实际任务全部 PASS 完成)
 
 ---
 

@@ -224,7 +224,13 @@ CineRadar/
 
 ---
 
-## 路线图
+## 路线图 & 后续
+
+- 详细 v0.3 候选 feature 清单: [`docs/v0.3-backlog.md`](docs/v0.3-backlog.md)(11 条 P0/P1/P2)
+- v0.8 / v1.0 Web 控制台 sketch: [`docs/v0.8-web-console.md`](docs/v0.8-web-console.md)
+- 详细 v0.2.0 release 详情: [`CHANGELOG.md`](CHANGELOG.md)
+
+
 
 - [x] v0.1 — 项目骨架 + 基础设施(structlog / config / db)
 - [x] v0.2 — TMDB 电影源 + Telegram notifier
@@ -233,8 +239,8 @@ CineRadar/
 - [x] v0.5 — TVDB / AniList 真实源 + 飞书 / 邮件 / Console notifier
 - [x] v0.6 — 订阅规则(关键词 / 类型 / 地区 / 评分 / 年份)+ Trakt 占位
 - [x] v0.7 — Trakt 真实实现(OAuth2 client credentials)+ RSS 兜底源(feedparser)
-- [ ] v0.8 — quality gate 收紧(ruff / mypy 0 错已在 v0.7 完成,下版本加 pre-commit + CI)
-- [ ] v1.0 — Web 控制台(浏览历史 / 订阅管理 / 收藏)
+- [ ] v0.8 — Web 控制台后端 API + pre-commit/CI 锁住质量门([sketch](docs/v0.8-web-console.md))
+- [ ] v1.0 — Web 控制台前端 UI(浏览历史 / 订阅管理 / 收藏)
 
 ---
 
