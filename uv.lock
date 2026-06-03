@@ -140,6 +140,7 @@ dev = [
 [package.dev-dependencies]
 dev = [
     { name = "feedparser" },
+    { name = "mypy" },
     { name = "types-pyyaml" },
 ]
 
@@ -170,6 +171,7 @@ provides-extras = ["dev"]
 [package.metadata.requires-dev]
 dev = [
     { name = "feedparser", specifier = ">=6.0.12" },
+    { name = "mypy", specifier = ">=1.8" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20260518" },
 ]
 

@@ -49,7 +49,7 @@ import os
 import time
 from collections import deque
 from pathlib import Path
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 import httpx
 from tenacity import (
@@ -321,7 +321,7 @@ class TraktClient:
             self._token_expires_at = time.monotonic() + self._token_ttl
             self._save_token_to_disk(token)
             _log.info("trakt.token_refreshed", ttl_seconds=self._token_ttl)
-            return cast(str, token)
+            return token
 
     async def _ensure_token(self) -> str:
         """确保有可用 token,过期/缺失时自动重拿。"""
