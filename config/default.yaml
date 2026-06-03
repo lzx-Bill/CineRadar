@@ -53,13 +53,17 @@ sources:
     enabled: true
     type: movie
     schedule: "0 11 * * *"
-    options: {}
+    client_id_env: TRAKT_CLIENT_ID
+    client_secret_env: TRAKT_CLIENT_SECRET
+    options:
+      limit: 20
+      sections: [trending, popular]   # 可加 anticipated
   rss:
     enabled: false
     type: movie
     schedule: "0 */4 * * *"       # 每 4 小时
     options:
-      feeds: []
+      feeds: []                      # 留空 = 不拉;填 https://example.com/feed.xml 等
 
 # 通知渠道配置
 # 同上:默认 enabled=true,使用方按需在 local.yaml 里关掉没配的。

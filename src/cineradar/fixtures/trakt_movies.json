@@ -1,0 +1,155 @@
+{
+  "comment": "CineRadar Trakt 集成测试 fixture — 8 条 mock 电影(覆盖 trending / popular / anticipated 榜单场景)。结构遵循 Trakt /movies/trending 端点单条 wrapper:{'watchers': int, 'movie': {...}}。详见 src/cineradar/sources/trakt.py 的 _to_content() 字段映射。",
+  "results": [
+    {
+      "watchers": 2547,
+      "movie": {
+        "title": "沙丘:第二部",
+        "year": 2024,
+        "ids": {
+          "trakt": 295,
+          "slug": "dune-part-two-2024",
+          "tmdb": 693134,
+          "imdb": "tt15239678"
+        },
+        "overview": "在与邪恶势力展开史诗般的战斗后,保罗·亚崔迪必须接受他作为沙丘救世主的命运,带领弗雷曼人走向自由。",
+        "released": "2024-03-01",
+        "runtime": 166,
+        "rating": 8.5,
+        "votes": 12500,
+        "genres": ["action", "adventure", "drama", "sci-fi"]
+      }
+    },
+    {
+      "watchers": 1832,
+      "movie": {
+        "title": "奥本海默",
+        "year": 2023,
+        "ids": {
+          "trakt": 296,
+          "slug": "oppenheimer-2023",
+          "tmdb": 872585,
+          "imdb": "tt15398776"
+        },
+        "overview": "一部关于 J. Robert Oppenheimer 和他作为原子弹之父的故事。",
+        "released": "2023-07-21",
+        "runtime": 180,
+        "rating": 8.3,
+        "votes": 18000,
+        "genres": ["biography", "drama", "history"]
+      }
+    },
+    {
+      "watchers": 1456,
+      "movie": {
+        "title": "可怜的东西",
+        "year": 2023,
+        "ids": {
+          "trakt": 297,
+          "slug": "poor-things-2023",
+          "tmdb": 792307,
+          "imdb": "tt14230458"
+        },
+        "overview": "一个年轻女人,Bella Baxter,被一位不寻常的科学家复活后,踏上了一段冒险之旅。",
+        "released": "2023-12-08",
+        "runtime": 141,
+        "rating": 7.9,
+        "votes": 8500,
+        "genres": ["comedy", "drama", "romance"]
+      }
+    },
+    {
+      "watchers": 1102,
+      "movie": {
+        "title": "蜘蛛侠:纵横宇宙",
+        "year": 2023,
+        "ids": {
+          "trakt": 298,
+          "slug": "spider-man-across-the-spider-verse-2023",
+          "tmdb": 569094,
+          "imdb": "tt9362722"
+        },
+        "overview": "迈尔斯再次穿越多元宇宙,面对一位比以往任何对手都更强大的反派。",
+        "released": "2023-05-31",
+        "runtime": 140,
+        "rating": 8.6,
+        "votes": 16500,
+        "genres": ["action", "adventure", "animation", "sci-fi"]
+      }
+    },
+    {
+      "watchers": 989,
+      "movie": {
+        "title": "银河护卫队3",
+        "year": 2023,
+        "ids": {
+          "trakt": 299,
+          "slug": "guardians-of-the-galaxy-vol-3-2023",
+          "tmdb": 447365,
+          "imdb": "tt6791350"
+        },
+        "overview": "银河护卫队继续保护宇宙,但火箭浣熊的过去追上了他们。",
+        "released": "2023-05-05",
+        "runtime": 150,
+        "rating": 8.0,
+        "votes": 13000,
+        "genres": ["action", "adventure", "comedy", "sci-fi"]
+      }
+    },
+    {
+      "watchers": 834,
+      "movie": {
+        "title": "碟中谍7:致命清算",
+        "year": 2023,
+        "ids": {
+          "trakt": 300,
+          "slug": "mission-impossible-dead-reckoning-part-one-2023",
+          "tmdb": 575264,
+          "imdb": "tt0119640"
+        },
+        "overview": "Ethan Hunt 和他的 IMF 团队踏上他们迄今为止最危险的任务。",
+        "released": "2023-07-12",
+        "runtime": 163,
+        "rating": 7.7,
+        "votes": 9000,
+        "genres": ["action", "adventure", "thriller"]
+      }
+    },
+    {
+      "watchers": 645,
+      "movie": {
+        "title": "银河系", "year": 2024,
+        "ids": {
+          "trakt": 301,
+          "slug": "the-galaxy-2024",
+          "tmdb": null,
+          "imdb": null
+        },
+        "overview": "一档家庭喜剧,讲述一群朋友在他们的城市里开设咖啡馆的故事。",
+        "released": "2024-01-15",
+        "runtime": 95,
+        "rating": 6.5,
+        "votes": 850,
+        "genres": ["comedy"]
+      }
+    },
+    {
+      "watchers": 412,
+      "movie": {
+        "title": "追梦", "year": 2022,
+        "ids": {
+          "trakt": 302,
+          "slug": "the-dream-2022",
+          "tmdb": null,
+          "imdb": null
+        },
+        "overview": "一位年轻舞者追寻自己的梦想。",
+        "released": "2022-09-10",
+        "runtime": 110,
+        "rating": 7.1,
+        "votes": 2100,
+        "genres": ["drama"]
+      }
+    }
+  ]
+}

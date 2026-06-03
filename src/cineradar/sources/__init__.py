@@ -7,8 +7,9 @@
 from cineradar.sources import (
     anilist,  # noqa: F401  -- 触发 AniListAnimeSource 注册
     base,  # noqa: F401
+    rss,  # noqa: F401  -- 触发 RSSSource / RSSFixtureSource 注册
     tmdb,  # noqa: F401  -- 触发 TMDBMovieSource 注册
-    trakt,  # noqa: F401  -- 触发 TraktSource 注册
+    trakt,  # noqa: F401  -- 触发 TraktSource / TraktFixtureSource 注册
     tvdb,  # noqa: F401  -- 触发 TVDBShowSource 注册
 )
 from cineradar.sources.base import (  # noqa: F401
@@ -24,6 +25,7 @@ __all__ = [
     "anilist",
     "tvdb",
     "trakt",
+    "rss",
     "SourceBase",
     "get_source",
     "list_sources",

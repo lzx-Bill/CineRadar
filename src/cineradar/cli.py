@@ -134,8 +134,11 @@ def _build_real_source(name: str, *, region: str | None, language: str, days_bac
     if name == "trakt":
         from cineradar.sources.trakt import TraktSource
 
-        # Trakt 是占位,直接构造(不发警告 — 留给 fetch 时 warn)
-        return TraktSource()
+        return TraktSource.from_env()
+    if name == "rss":
+        from cineradar.sources.rss import RSSSource
+
+        return RSSSource()
     # 通用路径:走注册表
     try:
         cls = get_source(name)

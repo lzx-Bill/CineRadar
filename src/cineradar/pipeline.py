@@ -665,7 +665,8 @@ MOCK_SOURCE_MAPPING: dict[str, str] = {
     "tmdb": "tmdb_fixture",
     "tvdb": "tvdb_fixture",
     "anilist": "anilist_fixture",
-    # trakt / rss 没有 fixture → 跳过(mock 模式下 --source trakt 会自动 drop)
+    "trakt": "trakt_fixture",
+    "rss": "rss_fixture",
 }
 
 

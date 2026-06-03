@@ -546,22 +546,28 @@ class TestCrossTypeUnifiedPipeline:
 
 
 class TestTraktPlaceholder:
-    """Trakt 源未实装,fetch 应返回空列表 + 打 warning。"""
+    """Trakt 源 v0.7 实装后契约:无 API key → 抛 SourceError,被 pipeline 隔离。
+
+    旧版是占位实现(fetch 返回 [] + warning),新版要求真实凭据。
+    在 test_integration_v2 的契约里:
+
+    - 没 API key → TraktSource.fetch() 抛 SourceError,pipeline 把它记到
+      ``result.per_source["trakt"].errors``,其他 source 继续。
+    - 用 TraktFixtureSource → fetch 走 fixture,跟 TMDB / TVDB 的 fixture 一样。
+    """
 
     pytestmark = pytest.mark.asyncio
 
-    async def test_trakt_fetch_returns_empty_with_warning(
-        self, capsys: pytest.CaptureFixture
-    ) -> None:
-        """structlog 默认走 stdout,用 capsys 捕获。"""
+    async def test_trakt_without_credentials_raises_source_error(self) -> None:
+        """没设 TRAKT_CLIENT_ID / TRAKT_CLIENT_SECRET → fetch 抛 SourceError。
+
+        跟 TMDB / TVDB 行为一致(无凭据显式报错,而不是静默返回空)。
+        """
+        from cineradar.exceptions import SourceError
+
         src = TraktSource()
-        contents = await src.fetch()
-        assert contents == []
-        captured = capsys.readouterr()
-        # structlog console renderer 输出包含 event 名 + 一些 msg=
-        assert "trakt_source_not_implemented" in captured.out
-        # 消息里也应说明未实装
-        assert "未实装" in captured.out or "not_implemented" in captured.out
+        with pytest.raises(SourceError, match="Trakt 凭据|TRAKT_CLIENT_ID"):
+            await src.fetch()
 
     async def test_trakt_source_in_pipeline_does_not_break(
         self,
@@ -569,19 +575,22 @@ class TestTraktPlaceholder:
         v2_pipeline_factory: Any,
         tvdb_fixture: TVDBFixtureSource,
     ) -> None:
-        """Trakt + 真实 source 一起跑,Trakt 静默跳过,其他 source 正常。"""
-        trakt = TraktSource()
+        """Trakt + 真实 source 一起跑,Trakt 凭据缺失被 pipeline 隔离,其他 source 正常。"""
+        trakt = TraktSource()  # 无 API key → 抛 SourceError
         notifier = _SilentV2()
         pipeline = ContentPipeline(
             **v2_pipeline_factory([trakt, tvdb_fixture], [notifier])
         )
         result = await pipeline.run()
-        # Trakt fetched=0,TVDB fetched=3
+        # TVDB fetched=3,Trakt 被隔离(进 errors)
         assert result.fetched == 3
         assert "trakt" in result.per_source
+        # Trakt 失败:fetched=0,且 errors 列表非空(不再"静默跳过")
         assert result.per_source["trakt"].fetched == 0
-        assert result.per_source["trakt"].errors == []  # 静默跳过,不记 error
+        assert len(result.per_source["trakt"].errors) >= 1
+        # TVDB 仍正常:fetched=3,errors 空
         assert result.per_source["tvdb_fixture"].fetched == 3
+        assert result.per_source["tvdb_fixture"].errors == []
 
 
 # ============================================================

@@ -1,0 +1,62 @@
+{
+  "comment": "CineRadar RSS 集成测试 fixture — 2 个 mock feed(电影资讯 / 博客),每 feed 2-3 条 entry。结构遵循 RSS / Atom 端点解析后的 feedparser.entries 数组。详见 src/cineradar/sources/rss.py 的 _to_content() 字段映射。",
+  "feeds": [
+    {
+      "url": "https://example.com/feed-movies.xml",
+      "title": "Example 电影资讯",
+      "entries": [
+        {
+          "id": "https://example.com/posts/2026-06-01-dune-review",
+          "title": "《沙丘:第二部》影评:史诗级的视觉盛宴",
+          "link": "https://example.com/posts/2026-06-01-dune-review",
+          "summary": "导演 Denis Villeneuve 再次带来了令人窒息的视听体验。本片延续了第一部的世界观,但在人物塑造和情感深度上有了显著的提升。",
+          "published": "Sat, 01 Jun 2026 12:00:00 GMT",
+          "published_parsed": [2026, 6, 1, 12, 0, 0, 5, 152, 0],
+          "author": "影评人张三"
+        },
+        {
+          "id": "https://example.com/posts/2026-05-28-oppenheimer-recap",
+          "title": "《奥本海默》重温:震撼人心的传记片",
+          "link": "https://example.com/posts/2026-05-28-oppenheimer-recap",
+          "summary": "Christopher Nolan 的这部传记片以克制的笔触还原了 J. Robert Oppenheimer 的复杂人生。",
+          "published": "Thu, 28 May 2026 09:30:00 GMT",
+          "published_parsed": [2026, 5, 28, 9, 30, 0, 3, 148, 0],
+          "author": "影评人李四"
+        },
+        {
+          "id": "https://example.com/posts/2026-05-25-batman-review",
+          "title": "《新蝙蝠侠》解析:黑暗侦探片的回归",
+          "link": "https://example.com/posts/2026-05-25-batman-review",
+          "summary": "Matt Reeves 重启的蝙蝠侠系列,强调了侦探元素和 noir 美学。",
+          "published": "Mon, 25 May 2026 16:00:00 GMT",
+          "published_parsed": [2026, 5, 25, 16, 0, 0, 0, 145, 0],
+          "author": "影评人王五"
+        }
+      ]
+    },
+    {
+      "url": "https://example.com/feed-blog.xml",
+      "title": "Tech Blog 影视专栏",
+      "entries": [
+        {
+          "id": "https://blog.example.com/2026/06/streaming-wars",
+          "title": "流媒体大战:Netflix vs Disney+ 的 2026 格局",
+          "link": "https://blog.example.com/2026/06/streaming-wars",
+          "summary": "2026 年的流媒体市场竞争愈发激烈,各家平台在内容上的投入依然不遗余力。",
+          "published": "Wed, 02 Jun 2026 08:00:00 GMT",
+          "published_parsed": [2026, 6, 2, 8, 0, 0, 2, 153, 0],
+          "author": "Tech 编辑"
+        },
+        {
+          "id": "https://blog.example.com/2026/05/ai-in-movies",
+          "title": "AI 在电影制作中的应用:从特效到剧本",
+          "link": "https://blog.example.com/2026/05/ai-in-movies",
+          "summary": "探讨 AI 技术如何改变传统电影制作流程,以及它对行业未来的潜在影响。",
+          "published": "Tue, 27 May 2026 14:30:00 GMT",
+          "published_parsed": [2026, 5, 27, 14, 30, 0, 1, 147, 0],
+          "author": "Tech 编辑"
+        }
+      ]
+    }
+  ]
+}
