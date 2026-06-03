@@ -2,9 +2,18 @@
 
 > 推荐方案:**systemd**(Linux) / **Task Scheduler**(Windows) / **容器** / **Supervisord**
 
-CineRadar 当前的 `serve` 命令是占位,生产部署走"外层调度器 + `run-once`"
-的组合 — 把 `run-once` 放进系统级 cron / Task Scheduler / 容器编排,
-按 cron 表达式周期触发即可。
+CineRadar v0.3 起提供 **两种**部署风格:
+
+- **`run-once` 模式**(v0.2.0 起)— 外层调度器(cron / Task Scheduler /
+  k8s CronJob / Nomad)周期触发 `python -m cineradar run-once ...`。
+  进程冷启动 ~500ms,适合"按节奏跑一次"的场景,跟 v0.2.0 行为完全一致。
+- **`serve` 模式**(v0.3 起)— 一个 Python 进程常驻,内部用
+  [APScheduler](https://apscheduler.readthedocs.io/) 按 cron 节奏
+  跑 :class:`ContentPipeline`。响应 SIGINT / SIGTERM 优雅退出。
+  适合"24×7 监听新片"的场景,省掉外层 cron,统一一份业务代码。
+
+两种模式走的是同一份 `ContentPipeline` 业务代码 — 只是触发方式不同,
+行为完全一致(同一份 dedup / 订阅规则 / notifier 列表)。
 
 ---
 
@@ -12,19 +21,301 @@ CineRadar 当前的 `serve` 命令是占位,生产部署走"外层调度器 + `r
 
 | 模式 | 适合 | 复杂度 | 推荐度 |
 | --- | --- | --- | --- |
-| **systemd timer / service**(Linux) | 7×24 服务器 | 低 | ⭐⭐⭐⭐⭐ |
-| **Task Scheduler**(Windows) | 个人 Windows 机器 | 低 | ⭐⭐⭐⭐ |
+| **`serve` + systemd service**(Linux) | 7×24 服务器 | 低 | ⭐⭐⭐⭐⭐ |
+| **`serve` + Windows Task Scheduler 开机自启** | 个人 Windows 机器 | 低 | ⭐⭐⭐⭐ |
+| **systemd timer + `run-once`**(Linux) | 已有 timer 习惯 | 低 | ⭐⭐⭐⭐ |
+| **Task Scheduler + `run-once`**(Windows) | 个人 Windows 机器 | 低 | ⭐⭐⭐ |
 | **cron** + `run-once` | 已有 cron 环境的 Linux | 低 | ⭐⭐⭐⭐ |
 | **容器**(Docker / Compose) | 容器化平台 | 中 | ⭐⭐⭐ |
 | **Supervisord** | 已有 supervisord 的环境 | 中 | ⭐⭐⭐ |
 | **手动 while 循环** | 临时调试 | — | ❌(不推荐生产) |
 
-`serve` 命令一旦实现(`scheduler.py` 已经准备好),可省掉外层调度器;
-在那之前,**推荐 systemd**。
+`serve` 是 v0.3+ 的新推荐 — 一个进程跑 cron,跟外层调度器解耦。
 
 ---
 
 ## 2. systemd(推荐,Linux)
+
+### 2.0 选择部署模式
+
+`serve` 模式是 v0.3+ 的推荐,对应一节(2.1-2.3)的内容;
+若你仍在用 `run-once` + systemd timer,跳到 [2.4](#24-systemd-timer--run-once-备选)。
+
+### 2.1 `serve` 模式:常驻 service
+
+#### 准备部署用户
+
+```bash
+# 创建专用用户
+sudo useradd --system --shell /bin/bash --home /opt/cineradar cineradar
+
+# 拷贝项目(避免在 /opt 跑 git pull,推荐打 tag + 拷贝)
+sudo mkdir -p /opt/cineradar
+sudo chown cineradar:cineradar /opt/cineradar
+sudo -u cineradar bash -c "git clone <repo-url> /opt/cineradar/repo"
+
+# 装依赖
+sudo -u cineradar bash -c "cd /opt/cineradar/repo && uv sync"
+
+# 写 .env(注意:不要 commit,权限锁紧)
+sudo -u cineradar bash -c "cp .env.example /opt/cineradar/repo/.env"
+sudo -u cineradar nano /opt/cineradar/repo/.env
+sudo chmod 600 /opt/cineradar/repo/.env
+```
+
+#### 启用 serve 模式(config)
+
+`config/local.yaml` 里加(或者改 `default.yaml`,但不推荐 — 用 `local.yaml` 不污染 git):
+
+```yaml
+scheduler:
+  enabled: true           # 关键:把默认的 false 改成 true
+  cron: "0 */2 * * *"     # 每 2 小时跑一次
+  source: all             # "all" 走 config.sources 里所有 enabled 的源
+  notifier: telegram      # 默认通知渠道(可逗号分隔:"telegram,feishu")
+```
+
+也可以命令行覆盖:
+
+```bash
+python -m cineradar serve --schedule '*/15 * * * *' --source tmdb --notifier telegram
+# 或临时强制启动(忽略 scheduler.enabled)
+python -m cineradar serve --force
+```
+
+#### Unit 文件
+
+`/etc/systemd/system/cineradar.service`:
+
+```ini
+[Unit]
+Description=CineRadar — 全球新片雷达 (serve mode)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# serve 模式是常驻进程:Type=simple 即可
+Type=simple
+User=cineradar
+Group=cineradar
+WorkingDirectory=/opt/cineradar/repo
+Environment="PATH=/opt/cineradar/repo/.venv/bin:/usr/bin"
+EnvironmentFile=/opt/cineradar/repo/.env
+
+# 关键:启 serve 命令(不是 run-once)
+# 默认节奏 / source / notifier 走 config.scheduler.*;命令行也可以覆盖。
+ExecStart=/opt/cineradar/repo/.venv/bin/python -m cineradar serve \
+    --schedule "0 */2 * * *" \
+    --source all \
+    --notifier telegram
+
+# 崩溃自动重启(serve 模式常驻,异常退出应该被 systemd 拉起)
+Restart=on-failure
+RestartSec=30s
+# 启动后 10s 还活着就算 ready
+TimeoutStartSec=10s
+# 优雅 shutdown:收到 SIGTERM 后等 60s 还没退就强杀
+# 跟 APScheduler.shutdown(wait=True) 的预期时间匹配
+KillMode=mixed
+KillSignal=SIGTERM
+TimeoutStopSec=60s
+
+# 安全加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/cineradar/repo/data /var/log/cineradar
+
+# 日志(serve 是常驻进程,建议走 journal,不用 nohup 重定向)
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cineradar
+```
+
+#### 启用 + 启动 + 查日志
+
+```bash
+sudo mkdir -p /var/log/cineradar
+sudo chown cineradar:cineradar /var/log/cineradar
+
+sudo systemctl daemon-reload
+sudo systemctl enable cineradar.service    # 开机自启
+sudo systemctl start cineradar.service
+
+# 状态 + 日志
+sudo systemctl status cineradar.service
+sudo journalctl -u cineradar.service -f    # 实时跟踪
+sudo journalctl -u cineradar.service -n 200 --no-pager
+
+# 优雅重启(发 SIGTERM,等 60s 内自然退)
+sudo systemctl reload-or-restart cineradar.service
+
+# 立刻停(强杀)
+sudo systemctl kill -s SIGTERM cineradar.service
+```
+
+#### 验证 cron 触发
+
+APScheduler 在 5 段 cron 表达式的下一个匹配点会触发 pipeline。
+最简单:把 `cron` 临时设成 `*/2 * * * *`(每 2 分钟)观察 journal:
+
+```bash
+sudo journalctl -u cineradar.service -f | grep -E "serve\.|pipeline\."
+# 看到 "serve.scheduler_started" + 每 2 分钟一条 "serve.pipeline_run_done" 就 OK
+```
+
+验证完改回 `0 */2 * * *` 之类。
+
+#### 日志
+
+- **stdout/stderr** → 走 systemd journal(`journalctl -u cineradar.service`)
+- **结构化 JSON 日志** → 把 `.env` 里的 `LOG_FORMAT=json`,
+  配合 Vector / Promtail / Filebeat 集中采集
+
+`/etc/logrotate.d/cineradar`(serve 模式常驻,主要给手动 `run-once` 用):
+
+```
+/var/log/cineradar/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    notifempty
+    create 0640 cineradar cineradar
+    sharedscripts
+    postrotate
+        systemctl kill -s SIGTERM cineradar.service >/dev/null 2>&1 || true
+    endscript
+}
+```
+
+---
+
+### 2.4 systemd timer + `run-once`(备选)
+
+如果你不想用 serve 模式,继续走"外层 timer + run-once"的旧部署风格,
+本节是原来的内容。
+
+#### 准备部署用户
+
+```bash
+# 创建专用用户
+sudo useradd --system --shell /bin/bash --home /opt/cineradar cineradar
+
+# 拷贝项目(避免在 /opt 跑 git pull,推荐打 tag + 拷贝)
+sudo mkdir -p /opt/cineradar
+sudo chown cineradar:cineradar /opt/cineradar
+sudo -u cineradar bash -c "git clone <repo-url> /opt/cineradar/repo"
+
+# 装依赖
+sudo -u cineradar bash -c "cd /opt/cineradar/repo && uv sync"
+
+# 写 .env(注意:不要 commit,权限锁紧)
+sudo -u cineradar bash -c "cp .env.example /opt/cineradar/repo/.env"
+sudo -u cineradar nano /opt/cineradar/repo/.env
+sudo chmod 600 /opt/cineradar/repo/.env
+```
+
+#### Unit 文件
+
+`/etc/systemd/system/cineradar.service`:
+
+```ini
+[Unit]
+Description=CineRadar — 全球新片雷达
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=cineradar
+Group=cineradar
+WorkingDirectory=/opt/cineradar/repo
+Environment="PATH=/opt/cineradar/repo/.venv/bin:/usr/bin"
+EnvironmentFile=/opt/cineradar/repo/.env
+
+# 单次跑 — 适合 timer 触发;本例按"每天 8 点 + 20 点"两次
+ExecStart=/opt/cineradar/repo/.venv/bin/python -m cineradar run-once \
+    --source tmdb --source tvdb --source anilist \
+    --notifier telegram --notifier feishu \
+    --language zh-CN \
+    >> /var/log/cineradar/run.log 2>&1
+
+# 重试 + 退出码
+Restart=on-failure
+RestartSec=30s
+TimeoutStartSec=600s
+
+# 安全加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/cineradar/repo/data /var/log/cineradar
+```
+
+`/etc/systemd/system/cineradar.timer`:
+
+```ini
+[Unit]
+Description=CineRadar — 每天 8 点和 20 点跑两次
+
+[Timer]
+# 每天 08:00 和 20:00 各一次
+OnCalendar=*-*-* 08:00:00
+OnCalendar=*-*-* 20:00:00
+# 错过执行(系统关机了)时,启动后补跑
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+启用 + 启动:
+
+```bash
+sudo mkdir -p /var/log/cineradar
+sudo chown cineradar:cineradar /var/log/cineradar
+
+sudo systemctl daemon-reload
+sudo systemctl enable cineradar.timer
+sudo systemctl start cineradar.timer
+
+# 状态
+sudo systemctl list-timers cineradar.timer
+sudo systemctl status cineradar.service
+
+# 手动触发一次(测试)
+sudo systemctl start cineradar.service
+sudo journalctl -u cineradar.service -n 50
+```
+
+#### 日志
+
+- **stdout/stderr** → 走 systemd journal,可用 `journalctl -u cineradar.service`
+- **文件** → 追加到 `/var/log/cineradar/run.log`(轮转建议用 `logrotate`)
+- **结构化 JSON 日志** → 把 `.env` 里的 `LOG_FORMAT=json`,
+  配合 Vector / Promtail / Filebeat 集中采集
+
+`/etc/logrotate.d/cineradar`:
+
+```
+/var/log/cineradar/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    notifempty
+    create 0640 cineradar cineradar
+    sharedscripts
+    postrotate
+        systemctl reload cineradar.service >/dev/null 2>&1 || true
+    endscript
+}
+```
+
+---
 
 ### 2.1 准备部署用户
 
@@ -168,6 +459,114 @@ crontab -e
 ---
 
 ## 4. Windows Task Scheduler
+
+### 4.0 选择部署模式
+
+跟 Linux 一样,Windows 也支持 `serve` 模式(常驻)或 `run-once` 模式
+(周期触发单次)。`serve` 模式在 Windows 上也能用,只是没有 systemd
+的"自动重启 / 启动后 missed window 补跑"那套语义 — 靠 Task Scheduler
+的"开机自启" + CineRadar 内部的 APScheduler 来实现。
+
+### 4.1 `serve` 模式:开机自启 + APScheduler 跑 cron
+
+适合个人 Windows 机器想"开机就 24×7 监听新片"的场景。
+
+#### 4.1.1 准备包装脚本
+
+`C:\CineRadar\serve.ps1`:
+
+```powershell
+$ErrorActionPreference = "Stop"
+Set-Location "E:\AI\CineRadar"
+$env:PYTHONUNBUFFERED = "1"
+
+# serve 模式:常驻进程,响应 Ctrl+C 优雅退出
+# (Task Scheduler "End task" 默认发 SIGBREAK / 关闭控制台 — CineRadar 也处理 SIGTERM)
+& "E:\AI\CineRadar\.venv\Scripts\python.exe" -m cineradar serve `
+    --schedule "0 */2 * * *" `
+    --source all `
+    --notifier telegram `
+    2>&1 | Out-File -Append "E:\AI\CineRadar\data\serve.log"
+```
+
+#### 4.1.2 注册开机自启任务
+
+**PowerShell 方式**(推荐,版本可移植):
+
+```powershell
+# 以管理员身份运行 PowerShell
+
+$taskName = "CineRadarServe"
+$action = New-ScheduledTaskAction `
+    -Execute "powershell.exe" `
+    -Argument "-ExecutionPolicy Bypass -File C:\CineRadar\serve.ps1"
+
+# 触发器:开机时启动,延迟 30s 让网络先就绪
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$trigger.Delay = "00:00:30"
+
+# 主体:当前用户(以你登录身份跑,可以访问 user-level 网络凭据)
+$principal = New-ScheduledTaskPrincipal `
+    -UserId "$env:USERDOMAIN\$env:USERNAME" `
+    -LogonType Interactive `
+    -RunLevel Highest
+
+# 设置:失败不重启(避免快速重启风暴;常驻进程崩了由 Task Scheduler 下次启动接管)
+$settings = New-ScheduledTaskSettingsSet `
+    -AllowStartIfOnBatteries `
+    -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable `
+    -ExecutionTimeLimit (New-TimeSpan -Hours 0)  # 0 = 不超时
+
+Register-ScheduledTask `
+    -TaskName $taskName `
+    -Action $action `
+    -Trigger $trigger `
+    -Principal $principal `
+    -Settings $settings `
+    -Description "CineRadar serve mode — 24×7 APScheduler-driven content radar"
+
+# 立即启动(可选)
+Start-ScheduledTask -TaskName $taskName
+Get-ScheduledTask -TaskName $taskName | Format-List
+```
+
+**`schtasks` 方式**(传统 cmd):
+
+```cmd
+schtasks /Create ^
+    /TN "CineRadarServe" ^
+    /TR "powershell.exe -ExecutionPolicy Bypass -File C:\CineRadar\serve.ps1" ^
+    /SC ONSTART ^
+    /DELAY 0000:30 ^
+    /RL HIGHEST ^
+    /F
+```
+
+注:`schtasks` 不能直接设 `ExecutionTimeLimit:0`(不超时),需要通过
+PowerShell `New-ScheduledTaskSettingsSet` 调。
+
+#### 4.1.3 验证 + 管理
+
+```powershell
+# 状态
+Get-ScheduledTask -TaskName "CineRadarServe"
+
+# 启动 / 停止 / 重启
+Start-ScheduledTask -TaskName "CineRadarServe"
+Stop-ScheduledTask -TaskName "CineRadarServe"
+
+# 看最近一次跑的结果
+Get-ScheduledTask -TaskName "CineRadarServe" | Get-ScheduledTaskInfo
+
+# 日志(在 PowerShell 里 tail)
+Get-Content "E:\AI\CineRadar\data\serve.log" -Wait -Tail 50
+
+# 卸载
+Unregister-ScheduledTask -TaskName "CineRadarServe" -Confirm:$false
+```
+
+### 4.2 `run-once` 模式:Task Scheduler 周期触发单次(备选)
 
 把 `run-once` 包成 `.bat` / `.ps1`,用 Task Scheduler 周期触发。
 

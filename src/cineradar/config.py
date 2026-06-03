@@ -76,10 +76,38 @@ class NotifierEntry(BaseModel):
 
 
 class SchedulerConfig(BaseModel):
+    """``serve`` 命令的调度器配置。
+
+    APScheduler 底层参数(``timezone`` / ``max_workers`` / ``coalesce`` /
+    ``misfire_grace_time``)来自 v0.2.0 既有 ``scheduler`` 段;v0.3 起
+    新增 ``enabled`` / ``cron`` / ``source`` / ``notifier`` 四个字段,
+    把"是否要常驻进程跑 cron" + "用什么节奏跑"用配置文件而不是代码
+    写死。
+
+    字段语义:
+
+    - ``enabled``:  ``serve`` 启动时如果为 ``False``,CLI 会直接退出
+      并提示用户显式 ``--schedule`` 或把 ``enabled`` 改成 ``true``。
+      默认 ``False`` — 不强制走常驻模式,跟"外层 cron + ``run-once``"
+      部署保持向后兼容。
+    - ``cron``:     5 段标准 cron 表达式(``"0 */2 * * *"``),作为
+      ``serve`` 的默认调度频率;CLI 上 ``--schedule`` 可覆盖。
+    - ``source``:   ``"all"`` 触发跟 ``run-once --source all`` 一样的
+      解析路径;``"tmdb,tvdb,anilist"`` 走显式列表。CLI 上 ``--source``
+      可覆盖。
+    - ``notifier``: 跟 ``run-once --notifier`` 一致。CLI 上 ``--notifier``
+      可覆盖。
+    """
+
     timezone: str = "Asia/Shanghai"
     max_workers: int = 4
     coalesce: bool = True
     misfire_grace_time: int = 300
+    # serve 模式配置(向后兼容:不强制 enabled=True)
+    enabled: bool = False
+    cron: str = "0 */2 * * *"
+    source: str = "all"
+    notifier: str = "telegram"
 
 
 class SubscriptionsConfig(BaseModel):

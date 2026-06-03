@@ -87,11 +87,20 @@ notifiers:
     to_env: SMTP_TO
 
 # 调度器配置
+# v0.3 起 serve 命令用这段;``enabled=false``(默认)是 "不强制
+# 走 serve 模式",保持跟 v0.2.0 的"外层 cron + run-once" 部署兼容。
+# 想用 ``cineradar serve`` 常驻进程跑,把 ``enabled`` 改成 ``true`` 或
+# 在命令行传 ``--schedule "..."`` 显式覆盖。
 scheduler:
   timezone: Asia/Shanghai
   max_workers: 4
   coalesce: true
   misfire_grace_time: 300
+  # serve 命令相关(可选)
+  enabled: false               # 默认不开 serve,跑 run-once 跟 v0.2.0 一致
+  cron: "0 */2 * * *"          # serve 默认节奏:每 2 小时
+  source: all                  # "all" / "tmdb,tvdb,..."  逗号分隔也行
+  notifier: telegram           # 默认只发 telegram
 
 # 订阅规则配置路径(相对于 config/ 目录)
 # 内容可经过订阅规则过滤后再通知;不存在或解析失败时,不过滤。

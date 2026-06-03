@@ -81,5 +81,6 @@ class CineRadarScheduler:
 __all__ = [
     "SchedulerJob",
     "SchedulerError",
+    "SchedulerConfig",
     "CineRadarScheduler",
 ]

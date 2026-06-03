@@ -585,9 +585,232 @@ def run_once_cmd(
 
 
 @main.command("serve")
-def serve_cmd() -> None:
-    """启动调度器,长期运行。"""
-    click.echo("[serve] 调度器尚未实现,Phase 2 补完。")
+@click.option(
+    "--schedule",
+    "schedule",
+    default=None,
+    help=(
+        "5 段 cron 表达式(覆盖 config.scheduler.cron)。"
+        " 例:'0 */2 * * *' 每 2 小时,'*/15 * * * *' 每 15 分钟。"
+    ),
+)
+@click.option(
+    "--source",
+    "source_names",
+    multiple=True,
+    help=(
+        "数据源名称(可多次指定;'all' 等价于 config.sources 里所有 enabled 的源)。"
+        " 覆盖 config.scheduler.source。"
+    ),
+)
+@click.option(
+    "--notifier",
+    "notifiers",
+    multiple=True,
+    help="通知渠道名称(可多次指定),覆盖 config.scheduler.notifier。",
+)
+@click.option(
+    "--force/--no-force",
+    "force",
+    default=False,
+    help=(
+        "即使 config.scheduler.enabled=false 也启动(默认尊重配置,"
+        "传 --force 强行启动 — 适合本地调试 / cron 替代实验)。"
+    ),
+)
+def serve_cmd(
+    schedule: str | None,
+    source_names: tuple[str, ...],
+    notifiers: tuple[str, ...],
+    force: bool,
+) -> None:
+    """启动调度器,长期运行(响应 SIGINT / SIGTERM 优雅退出)。
+
+    行为::
+
+      - 读 config.default.yaml(或 local.yaml)里的 ``scheduler`` 段
+      - ``scheduler.enabled=false`` 且未传 ``--force`` → 提示并退出 0
+      - 构造 :class:`ContentPipeline`(source / notifier 可由 CLI 覆盖)
+      - 启动 :class:`ServerRunner`,在 event loop 里跑 cron 任务
+      - 收到 SIGINT / SIGTERM → 优雅 shutdown(wait=True 等当前 job 跑完)
+
+    示例::
+
+        # 默认配置(必须 scheduler.enabled=true)
+        python -m cineradar serve
+
+        # 临时覆盖节奏(每 15 分钟)
+        python -m cineradar serve --schedule '*/15 * * * *'
+
+        # 强制启动(忽略 scheduler.enabled)
+        python -m cineradar serve --force
+
+        # 临时只跑 tmdb + feishu
+        python -m cineradar serve --source tmdb --notifier feishu
+    """
+    # 加载配置 + 解析 source/notifier(走 _expand_source_all / _resolve_enabled_mode
+    # 跟 run-once 同一份逻辑)
+    cfg = load_config()
+    configure_logging(level=cfg.app.log_level, fmt=cfg.app.log_format)
+
+    # 1) scheduler.enabled 守门
+    if not cfg.scheduler.enabled and not force:
+        click.echo(
+            "[INFO] config.scheduler.enabled=false(默认)— 不会启动 serve。\n"
+            "  提示:把 config/local.yaml 里 scheduler.enabled 改成 true,或加 --force 强行启动。\n"
+            "  想用 run-once 走外层 cron,直接用 `python -m cineradar run-once ...`。",
+            err=True,
+        )
+        sys.exit(0)
+        return
+
+    # 2) schedule 解析(CLI > config)
+    cron_expr = schedule or cfg.scheduler.cron
+
+    # 3) source 解析
+    cli_source = list(source_names) if source_names else None
+    if cli_source is None:
+        # 默认走 cfg.scheduler.source
+        if cfg.scheduler.source == "all":
+            resolved_source_names = _expand_source_all(cfg.sources)
+            # 跟 run-once --source all 一样:enabled_mode=auto 跳过无 key 的
+            skipped_no_key: list[str] = []
+            final: list[str] = []
+            for sname in resolved_source_names:
+                entry = cfg.sources.get(sname)
+                if entry is None:
+                    continue
+                eff, reason = _resolve_enabled_mode(sname, entry)
+                if eff:
+                    final.append(sname)
+                elif reason:
+                    click.echo(
+                        f"[WARN] scheduler.source={sname!r} 在 enabled_mode=auto 下不可用:{reason}",
+                        err=True,
+                    )
+                    skipped_no_key.append(sname)
+            if not final:
+                click.echo(
+                    "[ERROR] scheduler.source=all 但没有可用的 source(凭据 / 配置全缺)。",
+                    err=True,
+                )
+                sys.exit(2)
+                return
+            source_list = final
+        else:
+            # 逗号分隔的字符串:"tmdb,tvdb,anilist"
+            source_list = [s.strip() for s in cfg.scheduler.source.split(",") if s.strip()]
+    elif "all" in cli_source:
+        if len(cli_source) != 1:
+            click.echo(
+                "[ERROR] --source all 必须单独使用(不能和其它 --source 一起)",
+                err=True,
+            )
+            sys.exit(2)
+            return
+        source_list = _expand_source_all(cfg.sources)
+    else:
+        source_list = list(cli_source)
+
+    # 4) notifier 解析
+    cli_notifier = list(notifiers) if notifiers else None
+    if cli_notifier is None:
+        notifier_list = [n.strip() for n in cfg.scheduler.notifier.split(",") if n.strip()]
+    else:
+        notifier_list = list(cli_notifier)
+
+    # 5) 构造 pipeline
+    init_engine(cfg.database)
+    factory = get_session_factory()
+    dedup = Deduplicator(factory)
+
+    # source 实例(mock / real 都不带 — serve 模式默认 real)
+    sources: list[Any] = []
+    for sname in source_list:
+        if sname not in list_sources():
+            click.echo(
+                f"[ERROR] 未知数据源: {sname!r}(已注册: {sorted(list_sources())})",
+                err=True,
+            )
+            sys.exit(2)
+            return
+        try:
+            sources.append(_build_real_source(sname, region=None, language="zh-CN", days_back=1))
+        except SourceError as e:
+            click.echo(f"[ERROR] 构造 {sname} 失败: {e}", err=True)
+            sys.exit(2)
+            return
+    if not sources:
+        click.echo("[ERROR] serve 命令至少需要一个 source。", err=True)
+        sys.exit(2)
+        return
+
+    # notifier 实例
+    notifier_objs: list[Any] = []
+    for nname in notifier_list:
+        try:
+            ncls = get_notifier(nname)
+        except NotifierError as e:
+            click.echo(f"[ERROR] {e}", err=True)
+            sys.exit(2)
+            return
+        try:
+            notifier_objs.append(ncls())
+        except NotifierError as e:
+            click.echo(f"[ERROR] 构造 {nname} 失败: {e}", err=True)
+            click.echo(
+                "  提示:在 .env 中设置对应环境变量(参考 .env.example)。",
+                err=True,
+            )
+            sys.exit(2)
+            return
+
+    # 订阅引擎(同 run-once 走法)
+    sub_engine = None
+    if cfg.subscriptions.enabled:
+        from cineradar.config import _find_config_dir  # noqa: PLC0415
+        from cineradar.subscriptions import SubscriptionEngine  # noqa: PLC0415
+
+        cfg_dir = _find_config_dir()
+        sub_path = cfg_dir / cfg.subscriptions.config_path
+        try:
+            sub_engine = SubscriptionEngine.from_config_file(sub_path)
+        except FileNotFoundError:
+            click.echo(f"[WARN] 订阅规则文件不存在: {sub_path},跳过过滤。", err=True)
+        except Exception as e:  # noqa: BLE001
+            click.echo(f"[WARN] 加载订阅规则失败: {e},跳过过滤。", err=True)
+
+    pipeline = ContentPipeline(
+        sources=sources,
+        notifiers=notifier_objs,
+        deduplicator=dedup,
+        db_session_factory=factory,
+        subscription_engine=sub_engine,
+    )
+
+    # 6) 启动 ServerRunner(阻塞 — 直到 SIGINT / SIGTERM)
+    from cineradar.serve import ServerRunner  # noqa: PLC0415  延迟 import
+
+    runner = ServerRunner(pipeline=pipeline, schedule=cron_expr, scheduler_config=cfg.scheduler)
+    click.echo(
+        f"[serve] 启动调度器:schedule={cron_expr!r} "
+        f"sources={pipeline.source_names} notifiers={notifier_list} "
+        f"tz={cfg.scheduler.timezone}"
+    )
+    try:
+        runner.run_blocking()
+    except KeyboardInterrupt:
+        # 在 Windows / Unix 没装上 loop signal handler 的极端情况
+        # (例如 pytest 在 mock 时),让 KeyboardInterrupt 冒泡 — click
+        # 会显示 "Aborted!" 然后 exit 1,但本路径下我们应该走优雅退出
+        click.echo("\n[serve] 收到 KeyboardInterrupt,优雅退出…", err=True)
+        runner.stop()
+        # 再等一次 shutdown
+        try:
+            asyncio.run(runner._shutdown())  # noqa: SLF001  关闭资源
+        except Exception as e:  # noqa: BLE001
+            click.echo(f"[WARN] shutdown 异常: {e}", err=True)
+    click.echo("[serve] 已退出。")
 
 
 @main.command("test-notify")
