@@ -30,7 +30,8 @@ repos:
               data/.*|
               scripts?/.*|
               \.mavis/.*|
-              \.github/.*
+              \.github/.*|
+              alembic/.*
           )$
 
       # === Ruff:format ===
@@ -47,7 +48,8 @@ repos:
               data/.*|
               scripts?/.*|
               \.mavis/.*|
-              \.github/.*
+              \.github/.*|
+              alembic/.*
           )$
 
       # === mypy:严格类型检查(src/cineradar/ 范围) ===
@@ -77,6 +79,7 @@ exclude: |
       \.mavis/.*|
       \.github/.*|
       \.git/.*|
+      alembic/.*|
       CHANGELOG\.md|
       README\.md|
       uv\.lock

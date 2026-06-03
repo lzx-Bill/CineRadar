@@ -110,6 +110,10 @@ exclude_lines = [
 line-length = 100
 target-version = "py311"
 src = ["src", "tests"]
+# Alembic 脚本是 alembic CLI 生成的(``alembic init`` / ``alembic revision``)
+# 用 alembic 自己的模板,我们手工改 ruff 风格会跟 alembic 重新生成冲突。
+# 单独排除让 alembic 目录跑它自己的代码风格。
+extend-exclude = ["alembic"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "ASYNC", "B", "C4", "SIM"]
@@ -131,6 +135,7 @@ ignore_missing_imports = true
 
 [dependency-groups]
 dev = [
+    "alembic>=1.18.4",
     "feedparser>=6.0.12",
     "mypy>=1.8",
     "types-pyyaml>=6.0.12.20260518",

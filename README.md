@@ -24,7 +24,7 @@ Telegram / 飞书 / 邮件等渠道。
 git clone <repo-url>
 cd cineradar
 uv sync
-uv run python -m cineradar init-db
+uv run python -m cineradar init-db              # 智能 init(等价 `alembic upgrade head`)
 uv run python -m cineradar list-sources          # 看到 10 个 source(5 真实 + 5 fixture)
 uv run python -m cineradar list-notifiers        # 看到 4 个 notifier
 uv run python -m cineradar run-once --source tmdb --notifier console --mock-data
@@ -32,6 +32,10 @@ uv run python -m cineradar run-once --source tmdb --notifier console --mock-data
 
 每步的实际输出见 [`docs/quickstart.md`](docs/quickstart.md)。整条命令链
 跑通不到 1 分钟,不需要任何 API key。
+
+> 数据库迁移细节见 [`docs/operations/migrations.md`](docs/operations/migrations.md)。
+> `init-db` 是智能路径(已有 `alembic_version` → upgrade head,否则
+> `create_all` + `alembic stamp head`)。
 
 ---
 
@@ -241,6 +245,7 @@ CineRadar/
 - [x] v0.5 — TVDB / AniList 真实源 + 飞书 / 邮件 / Console notifier
 - [x] v0.6 — 订阅规则(关键词 / 类型 / 地区 / 评分 / 年份)+ Trakt 占位
 - [x] v0.7 — Trakt 真实实现(OAuth2 client credentials)+ RSS 兜底源(feedparser)
+- [x] v0.7.1 — **Alembic 数据库迁移**(init schema + env.py async + CI roundtrip + 文档);`create_all` 在 `init-db` 命令里仍作为兜底保留
 - [ ] v0.8 — Web 控制台后端 API + pre-commit/CI 锁住质量门([sketch](docs/v0.8-web-console.md))
 - [ ] v1.0 — Web 控制台前端 UI(浏览历史 / 订阅管理 / 收藏)
 

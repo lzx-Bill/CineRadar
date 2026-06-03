@@ -297,10 +297,17 @@ DATABASE_URL=postgresql+asyncpg://cineradar:secret@db.internal:5432/cineradar
 
 需要 `asyncpg`(`pip install asyncpg` 或加到 `pyproject.toml`)。
 
-迁移工具没集成(Alembic),首次切换:用 sqlite 拉一次导出,
-再 `psql -f dump.sql` 导入 PostgreSQL。
+Alembic 自 v0.3 起接管 schema 迁移(详见
+[`migrations.md`](migrations.md))。SQLite → PostgreSQL 切换流程:
+
+1. 准备一个**空** PostgreSQL DB(不要用 sqlite 导出再导入 — 类型不完全兼容)
+2. 配好 `DATABASE_URL` 指向新 DB
+3. `uv run alembic upgrade head` — alembic 会从空 schema 重建所有表
+4. 业务数据用 sql 导出 / 导入(后续工单)
+
 schema 兼容 — `db_models.py` 用纯 SQLAlchemy 2.0 async + JSON 列,
-两个 dialect 都支持。
+两个 dialect 都支持,迁移脚本 `alembic upgrade head` 在 PostgreSQL
+上等价可用。
 
 ---
 
@@ -356,5 +363,7 @@ sudo systemctl restart cineradar.timer  # 重启 timer,让下次触发用新代�
 sudo -u cineradar cp data/cineradar.db data/cineradar.db.bak-$(date +%F)
 ```
 
-> Phase 2 还没用 Alembic,数据库 schema 变更需要手动迁移 —
-> 当前所有变更都通过 `Base.metadata.create_all` 兜底,新表/新列得手动 SQL 改。
+> Phase 3 v0.7.1 起,Alembic 接管 schema 迁移,新增列 / 改索引走
+> `alembic revision --autogenerate` → 提交 migration 文件 → `alembic upgrade head`。
+> 详细流程见 [`migrations.md`](migrations.md)。
+> `cineradar init-db` 命令保留 `create_all` 兜底(首次启动 / 旧 DB 升级),内部已智能分流。

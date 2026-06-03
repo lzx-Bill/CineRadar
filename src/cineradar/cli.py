@@ -80,13 +80,26 @@ def list_notifiers_cmd() -> None:
 
 @main.command("init-db")
 def init_db_cmd() -> None:
-    """初始化数据库(创建表)。"""
+    """初始化数据库(创建表 / 应用迁移)。
+
+    走 :func:`cineradar.migrations.init_db_smart` 的"智能"路径:
+
+    - DB 已有 ``alembic_version`` → 跑 ``alembic upgrade head`` 应用待定迁移
+    - DB 没有 ``alembic_version``(首次启动 / pre-alembic 旧 DB)
+      → ``create_all`` 兜底(幂等)+ ``alembic stamp head`` 标记到 head
+
+    向后兼容:旧 v0.2.0 之前用 ``create_all`` 建的 DB,这个命令照常能
+    跑通,只是会把当前 schema stamp 成 head,后续 ``alembic upgrade head``
+    也能正常工作。
+    """
     cfg = load_config()
-    init_engine(cfg.database)
+    engine = init_engine(cfg.database)
 
     async def _run() -> None:
-        await create_all()
-        click.echo("OK: 数据库表已创建")
+        from cineradar.migrations import init_db_smart  # noqa: PLC0415 延迟 import
+
+        path = await init_db_smart(engine)
+        click.echo(f"OK: 数据库已初始化 ({path})")
 
     asyncio.run(_run())
 
