@@ -117,9 +117,7 @@ def _validate_email_addr(addr: str, field: str) -> str:
     """基础校验(必须有 ``@``,且两侧非空)。失败抛 NotifierError。"""
     name, email = parseaddr(addr)
     if not email or "@" not in email:
-        raise NotifierError(
-            f"SMTP {field} 格式不合法: {addr!r}(需形如 'name@example.com')"
-        )
+        raise NotifierError(f"SMTP {field} 格式不合法: {addr!r}(需形如 'name@example.com')")
     return formataddr((name, email)) if name else email
 
 
@@ -217,14 +215,14 @@ def _build_html(content: Content) -> str:
     if content.vote_average is not None:
         chips.append(
             f'<span style="background:#fbbc04;color:#202124;'
-            f'padding:2px 10px;border-radius:12px;margin-right:6px;'
+            f"padding:2px 10px;border-radius:12px;margin-right:6px;"
             f'font-size:13px;font-weight:600">'
-            f'⭐ {content.vote_average:.1f}/10</span>'
+            f"⭐ {content.vote_average:.1f}/10</span>"
         )
     if content.release_date:
         chips.append(
             f'<span style="background:#e8eaed;color:#202124;'
-            f'padding:2px 10px;border-radius:12px;margin-right:6px;'
+            f"padding:2px 10px;border-radius:12px;margin-right:6px;"
             f'font-size:13px">'
             f"📅 {escape(content.release_date)}</span>"
         )
@@ -232,14 +230,14 @@ def _build_html(content: Content) -> str:
     type_label = type_map.get(content.type, content.type or "未分类")
     chips.append(
         f'<span style="background:#e8eaed;color:#202124;'
-        f'padding:2px 10px;border-radius:12px;margin-right:6px;'
+        f"padding:2px 10px;border-radius:12px;margin-right:6px;"
         f'font-size:13px">'
         f"{type_label}</span>"
     )
     if content.tmdb_id is not None:
         chips.append(
             f'<span style="background:#e8eaed;color:#5f6368;'
-            f'padding:2px 10px;border-radius:12px;margin-right:6px;'
+            f"padding:2px 10px;border-radius:12px;margin-right:6px;"
             f'font-size:13px">'
             f"TMDB #{content.tmdb_id}</span>"
         )
@@ -255,7 +253,7 @@ def _build_html(content: Content) -> str:
         ov_html = escape(ov).replace("\n", "<br>")
         overview_html = (
             '<div style="margin-top:14px;color:#3c4043;'
-            'font-size:14px;line-height:1.55;'
+            "font-size:14px;line-height:1.55;"
             'white-space:normal;word-break:break-word">'
             f"{ov_html}"
             "</div>"
@@ -282,8 +280,8 @@ def _build_html(content: Content) -> str:
             '<div style="margin-top:18px">'
             f'<a href="{link_esc}" target="_blank" '
             'style="display:inline-block;background:#1a73e8;'
-            'color:#ffffff;padding:10px 22px;border-radius:6px;'
-            'text-decoration:none;font-size:14px;font-weight:600;'
+            "color:#ffffff;padding:10px 22px;border-radius:6px;"
+            "text-decoration:none;font-size:14px;font-weight:600;"
             'font-family:Arial,Helvetica,sans-serif">'
             "查看原片 →</a></div>"
         )
@@ -421,21 +419,15 @@ class EmailNotifier(NotifierBase):
 
         # 2) 必填项检查
         if not host:
-            raise NotifierError(
-                "SMTP_HOST 未配置:请在 .env 中设置 SMTP_HOST(例如 smtp.gmail.com)"
-            )
+            raise NotifierError("SMTP_HOST 未配置:请在 .env 中设置 SMTP_HOST(例如 smtp.gmail.com)")
         if not from_addr:
-            raise NotifierError(
-                "SMTP_FROM 未配置:请在 .env 中设置 SMTP_FROM(发件人邮箱)"
-            )
+            raise NotifierError("SMTP_FROM 未配置:请在 .env 中设置 SMTP_FROM(发件人邮箱)")
 
         # 3) 端口整数转换
         try:
             port = int(port_raw)
         except (TypeError, ValueError) as e:
-            raise NotifierError(
-                f"SMTP_PORT 必须是整数,得到 {port_raw!r}: {e}"
-            ) from e
+            raise NotifierError(f"SMTP_PORT 必须是整数,得到 {port_raw!r}: {e}") from e
         if not (1 <= port <= 65535):
             raise NotifierError(f"SMTP_PORT 越界(1-65535),得到 {port}")
 
@@ -443,8 +435,7 @@ class EmailNotifier(NotifierBase):
         to_addrs = _parse_recipients(to_raw)
         if not to_addrs:
             raise NotifierError(
-                "SMTP_TO 未配置或解析后为空:请在 .env 中设置 SMTP_TO"
-                "(支持英文逗号分隔多个收件人)"
+                "SMTP_TO 未配置或解析后为空:请在 .env 中设置 SMTP_TO(支持英文逗号分隔多个收件人)"
             )
 
         # 5) 校验邮箱格式
@@ -544,6 +535,7 @@ class EmailNotifier(NotifierBase):
         :func:`retry_if_exception_type` 配 :class:`SMTPException`,否则
         父类匹配会意外捕获 :class:`SMTPResponseException` 并重试 3 次。
         """
+
         # 谓词:网络/协议层异常 → 重试;SMTPResponseException → 不重试
         def _is_retryable(exc: BaseException) -> bool:
             if isinstance(exc, aiosmtplib.SMTPResponseException):

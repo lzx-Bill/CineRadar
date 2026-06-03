@@ -31,7 +31,7 @@ def _ensure_data_dir(url: str) -> None:
     prefix = "sqlite+aiosqlite:///"
     if not url.startswith(prefix):
         return
-    db_path = url[len(prefix):]
+    db_path = url[len(prefix) :]
     if not db_path or db_path == ":memory:":
         return
     Path(db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -53,9 +53,7 @@ def init_engine(db_config: DatabaseConfig) -> AsyncEngine:
             max_overflow=db_config.max_overflow,
             future=True,
         )
-        _session_factory = async_sessionmaker(
-            _engine, expire_on_commit=False, class_=AsyncSession
-        )
+        _session_factory = async_sessionmaker(_engine, expire_on_commit=False, class_=AsyncSession)
     except Exception as e:
         raise DatabaseError(f"创建数据库引擎失败: {e}") from e
     return _engine

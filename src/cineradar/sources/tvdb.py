@@ -157,9 +157,7 @@ class TVDBClient:
         jwt_ttl_seconds: int = JWT_TTL_SECONDS,
     ) -> None:
         if not api_key or not pin:
-            raise SourceError(
-                f"TVDB 客户端未配置凭据(api_key / pin 都必填)。{_MISSING_KEY_MSG}"
-            )
+            raise SourceError(f"TVDB 客户端未配置凭据(api_key / pin 都必填)。{_MISSING_KEY_MSG}")
 
         self._api_key: str = api_key
         self._pin: str = pin
@@ -190,9 +188,7 @@ class TVDBClient:
 
     # ---- JWT 管理 ----
     def _jwt_is_valid(self) -> bool:
-        return (
-            self._jwt is not None and time.monotonic() < self._jwt_expires_at
-        )
+        return self._jwt is not None and time.monotonic() < self._jwt_expires_at
 
     async def _login(self) -> str:
         """调 ``POST /v4/login`` 拿 JWT(锁内串行化)。"""
@@ -206,9 +202,7 @@ class TVDBClient:
                     json={"apikey": self._api_key, "pin": self._pin},
                 )
             except httpx.HTTPError as e:
-                raise SourceError(
-                    f"TVDB 登录失败(网络错误): {e}"
-                ) from e
+                raise SourceError(f"TVDB 登录失败(网络错误): {e}") from e
 
             if resp.status_code >= 400:
                 # 401:apikey / pin 错;403:没订阅
@@ -220,15 +214,11 @@ class TVDBClient:
             try:
                 data = resp.json()
             except ValueError as e:
-                raise SourceError(
-                    f"TVDB 登录返回非 JSON: {resp.text[:200]}"
-                ) from e
+                raise SourceError(f"TVDB 登录返回非 JSON: {resp.text[:200]}") from e
 
             token = (data.get("data") or {}).get("token")
             if not token:
-                raise SourceError(
-                    f"TVDB 登录响应无 token: {resp.text[:300]}"
-                )
+                raise SourceError(f"TVDB 登录响应无 token: {resp.text[:300]}")
             # TVDB 的 token 在响应里是 str;mypy 标 Any → str 是合理 cast
             token = cast(str, token)
 
@@ -296,9 +286,7 @@ class TVDBClient:
 
                     try:
                         if method == "GET":
-                            resp = await self._client.get(
-                                path, params=params, headers=headers
-                            )
+                            resp = await self._client.get(path, params=params, headers=headers)
                         elif method == "POST":
                             resp = await self._client.post(
                                 path, params=params, json=json_body, headers=headers
@@ -321,7 +309,10 @@ class TVDBClient:
                         # 401:token 失效 → 清缓存,下次重试会重新登录
                         #   (但 401 不一定是 token 问题,也可能是 apikey 失效 —
                         #    由用户自行排查)
-                        if resp.headers.get("Authorization") is None and "Unauthorized" in resp.text:
+                        if (
+                            resp.headers.get("Authorization") is None
+                            and "Unauthorized" in resp.text
+                        ):
                             self._jwt = None
                             self._jwt_expires_at = 0.0
                         raise _TVDBRateLimitedError(
@@ -337,9 +328,7 @@ class TVDBClient:
                         # 清缓存并直接抛错(不在 retry 类型里,不会重试)
                         self._jwt = None
                         self._jwt_expires_at = 0.0
-                        raise SourceError(
-                            f"TVDB {path} 401 Unauthorized: {resp.text[:300]}"
-                        )
+                        raise SourceError(f"TVDB {path} 401 Unauthorized: {resp.text[:300]}")
                     if resp.status_code >= 400:
                         raise SourceError(
                             f"TVDB {path} 客户端错误 {resp.status_code}: {resp.text[:300]}"
@@ -348,9 +337,7 @@ class TVDBClient:
                     try:
                         return resp.json()
                     except ValueError as e:
-                        raise SourceError(
-                            f"TVDB {path} 返回非 JSON: {resp.text[:200]}"
-                        ) from e
+                        raise SourceError(f"TVDB {path} 返回非 JSON: {resp.text[:200]}") from e
         except RetryError as e:
             last = e.last_attempt.exception() if e.last_attempt else None
             # 429 耗尽:特殊提示
@@ -359,9 +346,7 @@ class TVDBClient:
                     f"TVDB {path} 限流 {self._max_retries} 次后仍失败:"
                     f"Retry-After={last.retry_after}s"
                 ) from last
-            raise SourceError(
-                f"TVDB {path} 重试 {self._max_retries} 次后仍失败: {last}"
-            ) from last
+            raise SourceError(f"TVDB {path} 重试 {self._max_retries} 次后仍失败: {last}") from last
         return None  # pragma: no cover — 不可能走到
 
     # ---- 业务端点 ----
@@ -442,9 +427,7 @@ class TVDBClient:
             ``"absolute"`` / ``"alternate"`` 等。TVDB v4 端点:
             ``GET /series/{id}/seasons/{type}``
         """
-        data = await self._request_json(
-            f"/series/{series_id}/seasons/{season_type}"
-        )
+        data = await self._request_json(f"/series/{series_id}/seasons/{season_type}")
         if not isinstance(data, dict):
             return []
         items = data.get("data")
@@ -459,9 +442,7 @@ class TVDBClient:
             return {}
         return data.get("data") or {}
 
-    async def search_series(
-        self, query: str, *, limit: int = 10
-    ) -> list[dict[str, Any]]:
+    async def search_series(self, query: str, *, limit: int = 10) -> list[dict[str, Any]]:
         """按名字搜索剧集(供跨源 ID 补全 — 比如用 TMDb 标题找 TVDB id)。
 
         Returns
@@ -545,9 +526,7 @@ def _to_content(series: dict[str, Any]) -> Content:
                     name = tr["name"]
                     break
     if not name:
-        raise SourceError(
-            f"TVDB series {tvdb_id} 缺 name 字段: {series!r}"
-        )
+        raise SourceError(f"TVDB series {tvdb_id} 缺 name 字段: {series!r}")
 
     first_aired = series.get("firstAired")
     # genre 从 [{id, name}, ...] 抽 name
@@ -679,9 +658,7 @@ class TVDBShowSource(SourceBase):
         # 1) 拉更新 ID 列表
         since_dt = datetime.now(tz=UTC) - timedelta(days=days_back)
         try:
-            series_ids = await client.get_series_updates(
-                since=since_dt, update_type=update_type
-            )
+            series_ids = await client.get_series_updates(since=since_dt, update_type=update_type)
         except SourceError:
             raise
         except Exception as e:
@@ -731,9 +708,7 @@ class TVDBShowSource(SourceBase):
 
         if not results and errors:
             # 全部失败:升级为顶层 SourceError
-            raise SourceError(
-                f"TVDB 拉取 {len(series_ids)} 部剧全部失败: {errors[:3]}"
-            )
+            raise SourceError(f"TVDB 拉取 {len(series_ids)} 部剧全部失败: {errors[:3]}")
 
         # 4) 按 external_id 去重(同一部剧可能在 updates 里出现多次)
         seen: set[str] = set()

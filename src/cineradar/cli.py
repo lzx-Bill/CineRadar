@@ -120,9 +120,7 @@ def _build_real_source(name: str, *, region: str | None, language: str, days_bac
     if name == "tmdb":
         from cineradar.sources.tmdb import TMDBMovieSource
 
-        return TMDBMovieSource(
-            config={"options": {"region": region, "language": language}}
-        )
+        return TMDBMovieSource(config={"options": {"region": region, "language": language}})
     if name == "tvdb":
         from cineradar.sources.tvdb import TVDBShowSource
 
@@ -202,9 +200,7 @@ def _build_mock_source(name: str) -> Any:
 @click.option(
     "--mock-data",
     is_flag=True,
-    help=(
-        "用 fixture 数据跑(无 API key 也能演示;每个 --source 自动切到对应 *_fixture 源)"
-    ),
+    help=("用 fixture 数据跑(无 API key 也能演示;每个 --source 自动切到对应 *_fixture 源)"),
 )
 @click.option(
     "--subscriptions",
@@ -292,8 +288,7 @@ def run_once_cmd(
                     else:
                         # 比如 trakt / rss 没有 mock → 跳过
                         click.echo(
-                            f"[WARN] --source {sname!r} 在 mock 模式下没有 fixture,"
-                            f" 自动跳过。",
+                            f"[WARN] --source {sname!r} 在 mock 模式下没有 fixture, 自动跳过。",
                             err=True,
                         )
                         skipped.append(sname)

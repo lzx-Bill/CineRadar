@@ -47,9 +47,7 @@ def register_notifier(cls: type[NotifierBase]) -> type[NotifierBase]:
 
 def get_notifier(name: str) -> type[NotifierBase]:
     if name not in _REGISTRY:
-        raise NotifierError(
-            f"未知通知渠道: {name!r}(已注册: {sorted(_REGISTRY)})"
-        )
+        raise NotifierError(f"未知通知渠道: {name!r}(已注册: {sorted(_REGISTRY)})")
     return _REGISTRY[name]
 
 

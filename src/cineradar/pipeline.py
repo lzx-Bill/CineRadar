@@ -172,9 +172,7 @@ class ContentPipeline:
         if source is not None:
             source_list.append(source)
         if not source_list:
-            raise ValueError(
-                "ContentPipeline 至少需要一个 source(传 source= 或 sources=)"
-            )
+            raise ValueError("ContentPipeline 至少需要一个 source(传 source= 或 sources=)")
         # 同名 source 警告 + 去重(避免同一源被无意义跑两遍)
         seen: set[str] = set()
         deduped: list[SourceBase] = []
@@ -288,10 +286,7 @@ class ContentPipeline:
             try:
                 saved, created = await self._dedup.upsert(content)
             except Exception as e:  # noqa: BLE001
-                msg = (
-                    f"[{sname}] dedup.upsert 失败 "
-                    f"({getattr(content, 'title', '?')!r}): {e}"
-                )
+                msg = f"[{sname}] dedup.upsert 失败 ({getattr(content, 'title', '?')!r}): {e}"
                 _log.error(
                     "pipeline.upsert_failed",
                     source=sname,
@@ -331,9 +326,7 @@ class ContentPipeline:
                 )
                 return result
             before = len(new_candidates)
-            new_candidates = [
-                c for c in new_candidates if c.id in allowed_ids
-            ]
+            new_candidates = [c for c in new_candidates if c.id in allowed_ids]
             result.filtered = before - len(new_candidates)
             if result.filtered:
                 _log.info(
@@ -390,9 +383,7 @@ class ContentPipeline:
     # 内部 helpers
     # ------------------------------------------------------------------
 
-    async def _safe_send(
-        self, notifier: NotifierBase, content: Content
-    ) -> bool:
+    async def _safe_send(self, notifier: NotifierBase, content: Content) -> bool:
         """包一层 try/except,永不冒泡。"""
         try:
             return bool(await notifier.send(content))
@@ -405,9 +396,7 @@ class ContentPipeline:
             )
             return False
 
-    async def _find_recent_success(
-        self, *, content_id: int, within_hours: int
-    ) -> bool:
+    async def _find_recent_success(self, *, content_id: int, within_hours: int) -> bool:
         """同 (content_id, notifier_name, status=success) 在最近 N 小时内是否存在。"""
         cutoff = datetime.utcnow() - timedelta(hours=within_hours)
         try:
@@ -517,9 +506,7 @@ class FixtureSource(SourceBase):
             payload = json.load(f)
 
         if not isinstance(payload, dict) or "results" not in payload:
-            raise ValueError(
-                f"fixture {self._path} 格式错误:期望 {{'results': [...]}}"
-            )
+            raise ValueError(f"fixture {self._path} 格式错误:期望 {{'results': [...]}}")
 
         results = payload["results"]
         if not isinstance(results, list):
@@ -575,9 +562,7 @@ class TVDBFixtureSource(SourceBase):
             payload = json.load(f)
 
         if not isinstance(payload, dict) or "series" not in payload:
-            raise ValueError(
-                f"fixture {self._path} 格式错误:期望 {{'series': [...]}}"
-            )
+            raise ValueError(f"fixture {self._path} 格式错误:期望 {{'series': [...]}}")
 
         series = payload["series"]
         if not isinstance(series, list):
@@ -633,9 +618,7 @@ class AniListFixtureSource(SourceBase):
             payload = json.load(f)
 
         if not isinstance(payload, dict) or "media" not in payload:
-            raise ValueError(
-                f"fixture {self._path} 格式错误:期望 {{'media': [...]}}"
-            )
+            raise ValueError(f"fixture {self._path} 格式错误:期望 {{'media': [...]}}")
 
         media = payload["media"]
         if not isinstance(media, list):

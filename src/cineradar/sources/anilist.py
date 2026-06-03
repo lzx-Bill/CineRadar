@@ -182,9 +182,7 @@ class AniListClient:
         self._base_url = base_url.rstrip("/")
         # 限速默认值取决于是否带 token
         if rate_limit_per_second is None:
-            rate_limit_per_second = (
-                RATE_LIMIT_LOGGED_IN if self._token else RATE_LIMIT_ANONYMOUS
-            )
+            rate_limit_per_second = RATE_LIMIT_LOGGED_IN if self._token else RATE_LIMIT_ANONYMOUS
         self._rate_limit = rate_limit_per_second
         self._max_retries = max_retries
         self._timeout = timeout
@@ -236,9 +234,7 @@ class AniListClient:
             self._request_times.append(time.monotonic())
 
     # ---- 底层 GraphQL POST ----
-    async def _execute(
-        self, query: str, variables: dict[str, Any] | None = None
-    ) -> dict[str, Any]:
+    async def _execute(self, query: str, variables: dict[str, Any] | None = None) -> dict[str, Any]:
         """发 GraphQL POST 请求,返回 ``data`` 字段(dict)。
 
         重试只针对 5xx、429 和 ``httpx.TimeoutException``(包成 ``_AniList*``),
@@ -285,9 +281,7 @@ class AniListClient:
                                 await asyncio.sleep(wait_s)
                             except (TypeError, ValueError):
                                 pass
-                        raise _AniListRateLimitedError(
-                            f"AniList 限流 429: {resp.text[:200]}"
-                        )
+                        raise _AniListRateLimitedError(f"AniList 限流 429: {resp.text[:200]}")
                     if 500 <= resp.status_code < 600:
                         raise _AniListServerError(
                             f"AniList 5xx {resp.status_code}: {resp.text[:200]}"
@@ -301,29 +295,22 @@ class AniListClient:
                     try:
                         payload = resp.json()
                     except ValueError as e:
-                        raise SourceError(
-                            f"AniList 返回非 JSON: {resp.text[:200]}"
-                        ) from e
+                        raise SourceError(f"AniList 返回非 JSON: {resp.text[:200]}") from e
 
                     if not isinstance(payload, dict):
-                        raise SourceError(
-                            f"AniList 返回格式错误(非 dict): {resp.text[:200]}"
-                        )
+                        raise SourceError(f"AniList 返回格式错误(非 dict): {resp.text[:200]}")
 
                     # GraphQL 错误(可能与 data 共存):不重试,直接抛
                     errors = payload.get("errors")
                     if errors:
                         msg = "; ".join(
-                            str(e.get("message", e)) for e in errors[:3]
-                            if isinstance(e, dict)
+                            str(e.get("message", e)) for e in errors[:3] if isinstance(e, dict)
                         )
                         raise SourceError(f"AniList GraphQL 错误: {msg}")
 
                     data = payload.get("data")
                     if not isinstance(data, dict):
-                        raise SourceError(
-                            f"AniList 返回缺 data 字段: {resp.text[:200]}"
-                        )
+                        raise SourceError(f"AniList 返回缺 data 字段: {resp.text[:200]}")
                     return data
         except RetryError as e:
             # tenacity 在重试耗尽后会抛 RetryError,拆出最后一次异常
@@ -334,9 +321,7 @@ class AniListClient:
         return {}  # pragma: no cover — 不可能走到
 
     # ---- 业务 query ----
-    async def get_trending(
-        self, *, per_page: int = 50, page: int = 1
-    ) -> list[dict[str, Any]]:
+    async def get_trending(self, *, per_page: int = 50, page: int = 1) -> list[dict[str, Any]]:
         """Trending 动漫(``Page.media(type=ANIME, sort=TRENDING_DESC)``)。"""
         query = (
             MEDIA_FRAGMENT
@@ -350,15 +335,11 @@ class AniListClient:
             }
             """
         )
-        data = await self._execute(
-            query, {"perPage": per_page, "page": page}
-        )
+        data = await self._execute(query, {"perPage": per_page, "page": page})
         page_obj = data.get("Page") or {}
         return list(page_obj.get("media") or [])
 
-    async def get_upcoming(
-        self, *, per_page: int = 50, page: int = 1
-    ) -> list[dict[str, Any]]:
+    async def get_upcoming(self, *, per_page: int = 50, page: int = 1) -> list[dict[str, Any]]:
         """即将开播动漫(``status=NOT_YET_RELEASED``,按开播日期倒序)。"""
         query = (
             MEDIA_FRAGMENT
@@ -377,9 +358,7 @@ class AniListClient:
             }
             """
         )
-        data = await self._execute(
-            query, {"perPage": per_page, "page": page}
-        )
+        data = await self._execute(query, {"perPage": per_page, "page": page})
         page_obj = data.get("Page") or {}
         return list(page_obj.get("media") or [])
 
@@ -410,9 +389,7 @@ class AniListClient:
             }
             """
         )
-        data = await self._execute(
-            query, {"season": season, "year": year, "perPage": per_page}
-        )
+        data = await self._execute(query, {"season": season, "year": year, "perPage": per_page})
         page_obj = data.get("Page") or {}
         return list(page_obj.get("media") or [])
 
@@ -709,24 +686,16 @@ class AniListAnimeSource(SourceBase):
         # 限速在 1-50(AniList 硬上限 50)
         per_page = max(1, min(per_page, 50))
         airing_within_days: int = int(opts.get("airing_within_days", 14))
-        sections: list[str] = list(
-            opts.get(
-                "sections", ["trending", "upcoming", "airing"]
-            )
-        )
+        sections: list[str] = list(opts.get("sections", ["trending", "upcoming", "airing"]))
 
         client = await self._ensure_client()
 
         results: list[dict[str, Any]] = []
         try:
             if "trending" in sections:
-                results.extend(
-                    await client.get_trending(per_page=per_page)
-                )
+                results.extend(await client.get_trending(per_page=per_page))
             if "upcoming" in sections:
-                results.extend(
-                    await client.get_upcoming(per_page=per_page)
-                )
+                results.extend(await client.get_upcoming(per_page=per_page))
             if "airing" in sections:
                 # 把 "未来 N 天" 转成 Unix 时间戳,作为 airingAt_lesser 上界
                 import time as _time

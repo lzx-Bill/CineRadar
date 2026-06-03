@@ -288,6 +288,7 @@ def _pick_poster_url(contents: list[Content]) -> str | None:
             candidates.append(url)
     if not candidates:
         return None
+
     # 优先按 hint 排序,然后按长度
     def score(url: str) -> tuple[int, int]:
         for idx, hint in enumerate(_PREFERRED_POSTER_HINTS):
@@ -341,11 +342,7 @@ def _deep_merge_dicts(*dicts: dict[str, Any] | None) -> dict[str, Any] | None:
             continue
         had_any = True
         for key, value in d.items():
-            if (
-                key in merged
-                and isinstance(merged[key], dict)
-                and isinstance(value, dict)
-            ):
+            if key in merged and isinstance(merged[key], dict) and isinstance(value, dict):
                 merged[key] = _deep_merge_dicts(merged[key], value)
             else:
                 merged[key] = deepcopy(value)
@@ -498,9 +495,7 @@ class ContentRepository:
         async with self._session_factory() as session:
             return await self._find_by_cross_id(session, field, typed_value)
 
-    async def get_by_source_external_id(
-        self, source: str, external_id: str
-    ) -> Content | None:
+    async def get_by_source_external_id(self, source: str, external_id: str) -> Content | None:
         """按数据源 + 源内 ID 查找(命中 ``uq_content_source_external`` 唯一约束)。"""
         async with self._session_factory() as session:
             stmt = select(Content).where(
@@ -595,9 +590,7 @@ class Deduplicator:
                 await session.rollback()
                 raise PipelineError(f"upsert 失败: {e}") from e
 
-    async def _find_existing(
-        self, session: AsyncSession, content: Content
-    ) -> Content | None:
+    async def _find_existing(self, session: AsyncSession, content: Content) -> Content | None:
         """先按跨源 ID 查,再按 signature 查。"""
         # 1. 跨源 ID
         for field, _ in _EXTERNAL_ID_FIELDS:

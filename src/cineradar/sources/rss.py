@@ -119,9 +119,7 @@ class RSSClient:
             bozo = getattr(parsed, "bozo", False)
             bozo_exc = getattr(parsed, "bozo_exception", None)
             if bozo:
-                raise SourceError(
-                    f"RSS feed 解析失败: {url} (bozo={bozo_exc})"
-                )
+                raise SourceError(f"RSS feed 解析失败: {url} (bozo={bozo_exc})")
             # 没 entries 也算失败(空 feed)
             return []
 
@@ -219,11 +217,7 @@ def _to_content(entry: dict[str, Any], *, source: str = "rss") -> Content:
         type="movie",
         title=title,
         original_title=None,
-        year=(
-            int(release_date[:4])
-            if release_date and release_date[:4].isdigit()
-            else None
-        ),
+        year=(int(release_date[:4]) if release_date and release_date[:4].isdigit() else None),
         overview=overview,
         poster_url=None,
         backdrop_url=None,
@@ -337,9 +331,7 @@ class RSSSource(SourceBase):
 
         if not results and errors:
             # 全部失败:升级为顶层 SourceError
-            raise SourceError(
-                f"RSS 拉取 {len(feeds)} 个 feed 全部失败: {errors[:3]}"
-            )
+            raise SourceError(f"RSS 拉取 {len(feeds)} 个 feed 全部失败: {errors[:3]}")
 
         # 按 external_id 去重(同一 feed 内的重复 + 跨 feed 重复都可能)
         seen: set[str] = set()
@@ -424,9 +416,7 @@ class RSSFixtureSource(SourceBase):
             payload = json.load(f)
 
         if not isinstance(payload, dict) or "feeds" not in payload:
-            raise ValueError(
-                f"fixture {self._path} 格式错误:期望 {{'feeds': [...]}}"
-            )
+            raise ValueError(f"fixture {self._path} 格式错误:期望 {{'feeds': [...]}}")
 
         feeds = payload["feeds"]
         if not isinstance(feeds, list):

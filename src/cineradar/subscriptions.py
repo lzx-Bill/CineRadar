@@ -115,29 +115,24 @@ class SubscriptionRule:
         用户在前置版本配置里加了未来字段)。
         """
         if not isinstance(data, dict):
-            raise TypeError(
-                f"SubscriptionRule.from_dict 期望 dict,得到 {type(data).__name__}"
-            )
+            raise TypeError(f"SubscriptionRule.from_dict 期望 dict,得到 {type(data).__name__}")
         if "name" not in data or not data["name"]:
             raise ValueError("规则缺少 name 字段(或为空)")
         # 防御性拷贝:避免 YAML 中的引用被共享
         type_filter = data.get("type_filter")
         if type_filter is not None and not isinstance(type_filter, list):
             raise TypeError(
-                f"规则 {data['name']!r} 的 type_filter 应为 list,得到 "
-                f"{type(type_filter).__name__}"
+                f"规则 {data['name']!r} 的 type_filter 应为 list,得到 {type(type_filter).__name__}"
             )
         regions = data.get("regions")
         if regions is not None and not isinstance(regions, list):
             raise TypeError(
-                f"规则 {data['name']!r} 的 regions 应为 list,得到 "
-                f"{type(regions).__name__}"
+                f"规则 {data['name']!r} 的 regions 应为 list,得到 {type(regions).__name__}"
             )
         genres = data.get("genres")
         if genres is not None and not isinstance(genres, list):
             raise TypeError(
-                f"规则 {data['name']!r} 的 genres 应为 list,得到 "
-                f"{type(genres).__name__}"
+                f"规则 {data['name']!r} 的 genres 应为 list,得到 {type(genres).__name__}"
             )
 
         # 校验 type_filter 合法值(静默丢弃未知值比直接抛错更友好:
@@ -162,9 +157,7 @@ class SubscriptionRule:
             genres=list(genres) if genres is not None else None,
             keywords_include=list(data.get("keywords_include") or []),
             keywords_exclude=list(data.get("keywords_exclude") or []),
-            min_rating=(
-                float(data["min_rating"]) if data.get("min_rating") is not None else None
-            ),
+            min_rating=(float(data["min_rating"]) if data.get("min_rating") is not None else None),
             year_min=int(data["year_min"]) if data.get("year_min") is not None else None,
             year_max=int(data["year_max"]) if data.get("year_max") is not None else None,
             notifiers=list(data.get("notifiers") or []),
@@ -267,8 +260,7 @@ class SubscriptionEngine:
 
         if not isinstance(raw_rules, list):
             raise ValueError(
-                f"订阅配置 {path} 中 subscriptions 不是 list:"
-                f"得到 {type(raw_rules).__name__}"
+                f"订阅配置 {path} 中 subscriptions 不是 list:得到 {type(raw_rules).__name__}"
             )
 
         rules: list[SubscriptionRule] = []
@@ -314,9 +306,7 @@ class SubscriptionEngine:
             return False
 
         # 1) exclude — 命中就排除
-        if rule.keywords_exclude and self._any_keyword_hit(
-            content, rule.keywords_exclude
-        ):
+        if rule.keywords_exclude and self._any_keyword_hit(content, rule.keywords_exclude):
             return False
 
         # 2) type
@@ -332,9 +322,8 @@ class SubscriptionEngine:
             return False
 
         # 5) min_rating
-        if (
-            rule.min_rating is not None
-            and (content.vote_average is None or content.vote_average < rule.min_rating)
+        if rule.min_rating is not None and (
+            content.vote_average is None or content.vote_average < rule.min_rating
         ):
             return False
 
@@ -351,8 +340,7 @@ class SubscriptionEngine:
 
         # 7) include — 必须命中任一关键词
         return not (
-            rule.keywords_include
-            and not self._any_keyword_hit(content, rule.keywords_include)
+            rule.keywords_include and not self._any_keyword_hit(content, rule.keywords_include)
         )
 
     def filter_contents(
@@ -493,11 +481,7 @@ class SubscriptionEngine:
 
         # YAML 里 genres 可能是混合类型:str(如 "Horror")或 int(如 27 = TMDB genre_id)。
         # 统一 str-ify 后再 strip,避免 'int' object has no attribute 'strip'。
-        wanted_strs = {
-            (g.strip() if isinstance(g, str) else str(g).strip())
-            for g in genres
-            if g
-        }
+        wanted_strs = {(g.strip() if isinstance(g, str) else str(g).strip()) for g in genres if g}
         wanted_strs_lower = {g.lower() for g in wanted_strs}
         wanted_ints: set[int] = set()
         for g in wanted_strs:

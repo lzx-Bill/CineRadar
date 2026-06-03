@@ -65,8 +65,7 @@ MAX_RETRIES: int = 3
 
 # API key 缺失时的统一错误消息(用户能直接复制粘贴去申请)
 _MISSING_KEY_MSG = (
-    "请设置 TMDB_API_KEY 环境变量或 v4 token。申请地址:"
-    "https://www.themoviedb.org/settings/api"
+    "请设置 TMDB_API_KEY 环境变量或 v4 token。申请地址:https://www.themoviedb.org/settings/api"
 )
 
 
@@ -211,15 +210,11 @@ class TMDBClient:
                     try:
                         return resp.json()
                     except ValueError as e:
-                        raise SourceError(
-                            f"TMDB {path} 返回非 JSON: {resp.text[:200]}"
-                        ) from e
+                        raise SourceError(f"TMDB {path} 返回非 JSON: {resp.text[:200]}") from e
         except RetryError as e:
             # tenacity 在重试耗尽后会抛 RetryError,拆出最后一次异常
             last = e.last_attempt.exception() if e.last_attempt else None
-            raise SourceError(
-                f"TMDB {path} 重试 {self._max_retries} 次后仍失败: {last}"
-            ) from last
+            raise SourceError(f"TMDB {path} 重试 {self._max_retries} 次后仍失败: {last}") from last
         # tenacity 成功路径会从 async for 正常返回,这里兜个 return
         return None  # pragma: no cover — 不可能走到
 
@@ -375,9 +370,7 @@ class TMDBMovieSource(SourceBase):
         bearer = os.environ.get("TMDB_BEARER_TOKEN")
         api_key = os.environ.get("TMDB_API_KEY")
         if not bearer and not api_key:
-            raise SourceError(
-                f"未检测到 TMDB 凭据。{_MISSING_KEY_MSG}"
-            )
+            raise SourceError(f"未检测到 TMDB 凭据。{_MISSING_KEY_MSG}")
         client = TMDBClient(bearer_token=bearer, api_key=api_key)
         src = TMDBMovieSource(config={"options": {"region": region, "language": language}})
         src._client = client
@@ -388,9 +381,7 @@ class TMDBMovieSource(SourceBase):
             bearer = os.environ.get("TMDB_BEARER_TOKEN")
             api_key = os.environ.get("TMDB_API_KEY")
             if not bearer and not api_key:
-                raise SourceError(
-                    f"未检测到 TMDB 凭据。{_MISSING_KEY_MSG}"
-                )
+                raise SourceError(f"未检测到 TMDB 凭据。{_MISSING_KEY_MSG}")
             self._client = TMDBClient(bearer_token=bearer, api_key=api_key)
         return self._client
 
@@ -419,13 +410,9 @@ class TMDBMovieSource(SourceBase):
         results: list[dict[str, Any]] = []
         try:
             if "upcoming" in sections:
-                results.extend(
-                    await client.get_upcoming(region=region, language=language)
-                )
+                results.extend(await client.get_upcoming(region=region, language=language))
             if "now_playing" in sections:
-                results.extend(
-                    await client.get_now_playing(region=region, language=language)
-                )
+                results.extend(await client.get_now_playing(region=region, language=language))
             if "popular" in sections:
                 results.extend(await client.get_popular(language=language))
             if "trending" in sections:

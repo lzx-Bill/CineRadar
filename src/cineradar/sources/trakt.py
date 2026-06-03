@@ -184,8 +184,7 @@ class TraktClient:
     ) -> None:
         if not client_id or not client_secret:
             raise SourceError(
-                f"Trakt 客户端未配置凭据(client_id / client_secret 都必填)。"
-                f"{_MISSING_KEY_MSG}"
+                f"Trakt 客户端未配置凭据(client_id / client_secret 都必填)。{_MISSING_KEY_MSG}"
             )
 
         self._client_id: str = client_id
@@ -259,9 +258,7 @@ class TraktClient:
                 "access_token": token,
                 "issued_at": time.monotonic(),
             }
-            self._token_cache_path.write_text(
-                json.dumps(payload, indent=2), encoding="utf-8"
-            )
+            self._token_cache_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
         except OSError as e:
             _log.warning(
                 "trakt.token_cache_write_failed", path=str(self._token_cache_path), error=str(e)
@@ -269,9 +266,7 @@ class TraktClient:
 
     # ---- Token 管理 ----
     def _token_is_valid(self) -> bool:
-        return (
-            self._token is not None and time.monotonic() < self._token_expires_at
-        )
+        return self._token is not None and time.monotonic() < self._token_expires_at
 
     async def _login(self) -> str:
         """调 ``POST /oauth/token`` 拿 access_token(锁内串行化)。
@@ -293,9 +288,7 @@ class TraktClient:
                     },
                 )
             except httpx.HTTPError as e:
-                raise SourceError(
-                    f"Trakt 登录失败(网络错误): {e}"
-                ) from e
+                raise SourceError(f"Trakt 登录失败(网络错误): {e}") from e
 
             if resp.status_code >= 400:
                 # 401:client_id / secret 错;403:应用被禁用
@@ -307,15 +300,11 @@ class TraktClient:
             try:
                 data = resp.json()
             except ValueError as e:
-                raise SourceError(
-                    f"Trakt 登录返回非 JSON: {resp.text[:200]}"
-                ) from e
+                raise SourceError(f"Trakt 登录返回非 JSON: {resp.text[:200]}") from e
 
             token = data.get("access_token")
             if not token or not isinstance(token, str):
-                raise SourceError(
-                    f"Trakt 登录响应无 access_token: {resp.text[:300]}"
-                )
+                raise SourceError(f"Trakt 登录响应无 access_token: {resp.text[:300]}")
 
             self._token = token
             self._token_expires_at = time.monotonic() + self._token_ttl
@@ -401,9 +390,7 @@ class TraktClient:
                         # 清缓存并直接抛错(不在 retry 类型里,不会重试)
                         self._token = None
                         self._token_expires_at = 0.0
-                        raise SourceError(
-                            f"Trakt {path} 401 Unauthorized: {resp.text[:300]}"
-                        )
+                        raise SourceError(f"Trakt {path} 401 Unauthorized: {resp.text[:300]}")
                     if resp.status_code >= 400:
                         raise SourceError(
                             f"Trakt {path} 客户端错误 {resp.status_code}: {resp.text[:300]}"
@@ -412,9 +399,7 @@ class TraktClient:
                     try:
                         return resp.json()
                     except ValueError as e:
-                        raise SourceError(
-                            f"Trakt {path} 返回非 JSON: {resp.text[:200]}"
-                        ) from e
+                        raise SourceError(f"Trakt {path} 返回非 JSON: {resp.text[:200]}") from e
         except RetryError as e:
             last = e.last_attempt.exception() if e.last_attempt else None
             # 429 耗尽:特殊提示
@@ -423,9 +408,7 @@ class TraktClient:
                     f"Trakt {path} 限流 {self._max_retries} 次后仍失败:"
                     f"Retry-After={last.retry_after}s"
                 ) from last
-            raise SourceError(
-                f"Trakt {path} 重试 {self._max_retries} 次后仍失败: {last}"
-            ) from last
+            raise SourceError(f"Trakt {path} 重试 {self._max_retries} 次后仍失败: {last}") from last
         return None  # pragma: no cover — 不可能走到
 
     # ---- 业务端点 ----
@@ -538,9 +521,7 @@ def _to_content(item: dict[str, Any], *, content_type: str = "movie") -> Content
         poster_url=None,  # Trakt API 不直接返回图片 URL(只在 images 端点)
         backdrop_url=None,
         vote_average=(
-            float(movie["rating"])
-            if isinstance(movie.get("rating"), (int, float))
-            else None
+            float(movie["rating"]) if isinstance(movie.get("rating"), (int, float)) else None
         ),
         genres=genres,
         release_date=release_date if isinstance(release_date, str) else None,
@@ -724,9 +705,7 @@ class TraktFixtureSource(SourceBase):
             payload = json.load(f)
 
         if not isinstance(payload, dict) or "results" not in payload:
-            raise ValueError(
-                f"fixture {self._path} 格式错误:期望 {{'results': [...]}}"
-            )
+            raise ValueError(f"fixture {self._path} 格式错误:期望 {{'results': [...]}}")
 
         results = payload["results"]
         if not isinstance(results, list):

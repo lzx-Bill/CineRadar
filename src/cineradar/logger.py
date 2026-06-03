@@ -55,9 +55,7 @@ def configure_logging(
         except (ImportError, structlog.exceptions.StructlogError):  # type: ignore[attr-defined]
             processors = [
                 *shared_processors,
-                structlog.processors.KeyValueRenderer(
-                    key_order=["timestamp", "level", "event"]
-                ),
+                structlog.processors.KeyValueRenderer(key_order=["timestamp", "level", "event"]),
             ]
 
     structlog.configure(
