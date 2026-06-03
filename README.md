@@ -8,13 +8,14 @@
 通过多源采集 + 跨源去重 + 关键词过滤,把"你关心的新片"精准推送到
 Telegram / 飞书 / 邮件等渠道。
 
-- **当前状态**:v0.2.0(v0.7 完成),5 个真实数据源(TMDB / TVDB / AniList / **Trakt** / **RSS**)
+- **当前状态**:v0.3.0(v0.3 实施完成),5 个真实数据源(TMDB / TVDB / AniList / **Trakt** / **RSS**)
   + 5 个 fixture mock 源 + 4 个通知渠道(Console / Telegram / 飞书 / 邮件)
-  + 订阅规则 + 跨源去重 + 端到端 `ContentPipeline`。
-- **质量门**:`pytest 532/532 pass`,`ruff check . 0 errors`,`mypy src/cineradar 0 errors (25 source files)`。
-- **代码量**: `src/cineradar/` 约 7000 行(25 个 .py 文件),`tests/` 约 7400 行(532 个测试用例,12 个 .py 文件)。
+  + 订阅规则 + 跨源去重 + 端到端 `ContentPipeline` + **`serve` 长驻进程命令** +
+  **Alembic 迁移框架** + **pre-commit/CI 双锁质量门** + **真 e2e skip-mode 框架**。
+- **质量门**:`pytest 603/603 pass`(默认 -m "not real",11 个真 e2e 用例 deselected),`ruff check . 0 errors`,`mypy --strict src/cineradar 0 errors (27 source files)`,`pre-commit run --all-files` 全 PASS。
+- **代码量**: `src/cineradar/` 约 7800 行(27 个 .py 文件 = 25 + serve.py + migrations.py),`tests/` 约 8500 行(603 个测试用例,14 个 .py 文件 = 12 + test_e2e_real.py + test_serve.py)。
 - **依赖**:Python 3.11+ / httpx / SQLAlchemy 2 async / APScheduler / structlog /
-  tenacity / aiosmtplib / feedparser。**无需**任何外部数据库,默认 SQLite。
+  tenacity / aiosmtplib / feedparser / alembic。**无需**任何外部数据库,默认 SQLite。
 
 ---
 
@@ -135,11 +136,12 @@ uv sync
 
 | 步骤 | 命令 | 作用 |
 | --- | --- | --- |
-| 1 | `uv run python -m cineradar --version` | 验证安装 |
-| 2 | `uv run python -m cineradar init-db` | 创建 `data/cineradar.db` |
-| 3 | `uv run python -m cineradar list-sources` | 列出已注册 source |
-| 4 | `uv run python -m cineradar list-notifiers` | 列出已注册 notifier |
+| 1 | `uv run python -m cineradar --version` | 验证安装(应输出 `cineradar, version 0.3.0`) |
+| 2 | `uv run python -m cineradar init-db` | **智能 init** — 已有 `alembic_version` → `upgrade head`,否则 `create_all` + `stamp head`(兜底兼容 v0.2.0 旧 DB) |
+| 3 | `uv run python -m cineradar list-sources` | 列出已注册 source(10 个,5 真 + 5 fixture) |
+| 4 | `uv run python -m cineradar list-notifiers` | 列出已注册 notifier(4 个) |
 | 5 | `uv run python -m cineradar run-once --source tmdb --notifier console --mock-data` | 跑一次 pipeline(mock 数据) |
+| 6(可选) | `uv run python -m cineradar serve --force --schedule '*/15 * * * *'` | 启动常驻进程(15 分钟一跑,APScheduler + 跨平台信号优雅退出) |
 
 `run-once` 命令支持的开关:
 
@@ -183,13 +185,15 @@ uv sync
 
 ```
 CineRadar/
-├── src/cineradar/                  # 核心代码
-│   ├── cli.py                      # click 入口(run-once / list-* / test-notify)
+├── src/cineradar/                  # 核心代码(27 个 .py 文件,~7800 行)
+│   ├── cli.py                      # click 入口(run-once / list-* / test-notify / **serve**)
 │   ├── config.py                   # .env + YAML 加载
 │   ├── db.py / db_models.py        # SQLAlchemy async + Content / ContentNotified
+│   ├── migrations.py               # **Alembic smart init**(upgrade head / create_all+stamp 兜底)
 │   ├── dedup.py                    # 跨源去重合并引擎(normalize / signature / merge)
 │   ├── pipeline.py                 # ContentPipeline + FixtureSource
 │   ├── scheduler.py                # APScheduler 封装
+│   ├── serve.py                    # **ServerRunner**(asyncio + AsyncIOScheduler + 跨平台信号优雅退出)
 │   ├── subscriptions.py            # SubscriptionRule + SubscriptionEngine
 │   ├── exceptions.py               # 异常体系
 │   ├── logger.py                   # structlog 配置
@@ -198,14 +202,17 @@ CineRadar/
 │   │   └── fixtures/               # mock JSON(tmdb_movies / tvdb_shows / anilist_anime / trakt_movies / rss_feeds)
 │   └── notifiers/                  # 通知渠道
 │       ├── console.py / telegram.py / feishu.py / email.py
-├── tests/                          # 532 用例
+├── alembic/                        # **Alembic 迁移目录**(env.py async + versions/)
+├── tests/                          # 603 用例(14 个 .py 文件)
 │   ├── test_smoke.py               # 8 用例(import / CLI / fixture 存在性)
 │   ├── test_dedup.py               # 67 用例(normalize / signature / merge / repo)
 │   ├── test_source_*.py            # 5 个 source(tmdb 25 / tvdb 46 / anilist 50 / **trakt 34** / **rss 28**)
 │   ├── test_notifier_*.py          # 4 个 notifier(telegram 36 / feishu 51 / email 88)
 │   ├── test_subscriptions.py       # 63 用例
 │   ├── test_integration_mvp.py     # 端到端 Phase 1
-│   └── test_integration_v2.py      # 端到端 Phase 2(含 Trakt / RSS 集成)
+│   ├── test_integration_v2.py      # 端到端 Phase 2(含 Trakt / RSS 集成)
+│   ├── test_serve.py               # **6 用例(serve 启动 / 调度 / 信号 / 异常隔离 / config disabled / force 覆盖)**
+│   └── test_e2e_real.py            # **5 用例(真 e2e skip-mode,无凭据自动 skip)**
 ├── config/                         # 配置
 │   ├── default.yaml
 │   ├── subscriptions.yaml
@@ -213,6 +220,8 @@ CineRadar/
 ├── data/                           # 运行时 SQLite db(被 .gitignore)
 ├── docs/                           # 本目录
 ├── .env.example
+├── .pre-commit-config.yaml         # **pre-commit hooks(ruff check --fix + ruff format + mypy strict)**
+├── .github/workflows/ci.yml        # **CI(ubuntu-latest:pytest / ruff / mypy / pre-commit / alembic roundtrip)**
 ├── pyproject.toml
 └── README.md
 ```
@@ -246,7 +255,8 @@ CineRadar/
 - [x] v0.6 — 订阅规则(关键词 / 类型 / 地区 / 评分 / 年份)+ Trakt 占位
 - [x] v0.7 — Trakt 真实实现(OAuth2 client credentials)+ RSS 兜底源(feedparser)
 - [x] v0.7.1 — **Alembic 数据库迁移**(init schema + env.py async + CI roundtrip + 文档);`create_all` 在 `init-db` 命令里仍作为兜底保留
-- [ ] v0.8 — Web 控制台后端 API + pre-commit/CI 锁住质量门([sketch](docs/v0.8-web-console.md))
+- [x] v0.3.0 — **质量门基建 + 真 e2e 框架 + `serve` 长驻进程命令**:`.pre-commit-config.yaml` + `.github/workflows/ci.yml`(pytest / ruff / mypy / pre-commit / alembic roundtrip)、`tests/test_e2e_real.py`(5 用例 skip-mode)+ `tests/test_serve.py`(6 用例含异常隔离)+ `serve.py`(APScheduler + 跨平台信号优雅退出)+ `cli.serve_cmd`(`--schedule` / `--source` / `--notifier` / `--force`)+ `docs/operations/deployment.md` 加 systemd unit + Windows Task Scheduler 模板
+- [ ] v0.8 — **Web 控制台后端 API**(REST + 鉴权 + OpenAPI);`pre-commit + 真 e2e 框架 + alembic + serve` 已在 v0.3 完成,v0.8 的重头戏是 Web 后端 + 前后端打通([sketch](docs/v0.8-web-console.md))
 - [ ] v1.0 — Web 控制台前端 UI(浏览历史 / 订阅管理 / 收藏)
 
 ---

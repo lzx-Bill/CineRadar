@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cineradar"
-version = "0.2.0"
+version = "0.3.0"
 description = "全球新片雷达 — 7×24 监听全网新电影、新剧集、新动漫,一有动静立刻通知你。"
 readme = "README.md"
 requires-python = ">=3.11"

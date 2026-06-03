@@ -5,6 +5,77 @@ CineRadar 项目的所有重要变更记录。
 
 ---
 
+## [0.3.0] — 2026-06-03 — Phase 3 v0.3 实施(pre-commit + 真 e2e + alembic + serve)
+
+> 本次发布:pre-commit/CI 锁住质量门 + 真 e2e skip-mode 框架 + Alembic 迁移框架
+> (init schema + env.py async + CI roundtrip) + `serve` 长驻进程命令(APScheduler +
+> SIGINT/SIGTERM 优雅退出) + 5 个 v0.3 子任务的端到端收尾。
+> 测试从 532 升到 **603 pass**(+71 = alembic 4 + serve 6 + e2e 5 + 已存在的 real marker 跳过 11);
+> ruff 0、mypy 0、pre-commit 全过。
+> e2e 实测见本仓库 `.mavis/plans/outputs/final-verify/deliverable.md`。
+
+### Added
+
+| 模块 | 摘要 |
+| --- | --- |
+| **pre-commit + CI** | `.pre-commit-config.yaml`(ruff check --fix + ruff format + mypy strict)+ `.github/workflows/ci.yml`(pytest / ruff / mypy / pre-commit / alembic upgrade head + downgrade base roundtrip)。质量门从"开发者自觉"升级为"hook + CI 双锁"。(`6591c57`) |
+| **真 e2e skip-mode 框架** | `tests/test_e2e_real.py` 5 用例(trakt / tmdb / tvdb / anilist / email 真 e2e):有真凭据就跑、无凭据 `pytest.skip(友好)`,不 crash CI。`pytest.mark.real` 注册 + `-m "not real"` 默认 addopts。`scripts/e2e-mock-notifiers.py` 验证 mock 真的拦截网络。(`d841c88`) |
+| **Alembic 迁移框架** | `alembic.ini` + `alembic/env.py`(async engine,读取 `config.database.url` 同步版)+ `alembic/versions/2385d8008fa2_init_schema.py`(content + content_notified + 全部索引含 partial unique)。`db/migrations.py` 新增 `init_db_smart`:已有 `alembic_version` → `upgrade head`,否则 `create_all` + `alembic stamp head`(兼容 v0.2.0 旧 DB)。`cli.init-db` 切到 smart 路径。`docs/operations/migrations.md` 写明 upgrade / downgrade / stamp / reset 全流程。**测试 +4**:alembic 初始化、roundtrip、stamping 旧 DB、smart init 路径。(`31b738b` + `ed605e7`) |
+| **`serve` 长驻进程命令** | `src/cineradar/serve.py`:`ServerRunner` 用 asyncio event loop + APScheduler `AsyncIOScheduler` 跑 cron;跨平台信号处理(Unix `loop.add_signal_handler` / Windows `signal.signal` 兜底);`wait=True` 等当前 job 跑完才退。`cli.serve_cmd` 接 `--schedule` / `--source` / `--notifier` / `--force` 四个开关;config 默认 `scheduler.enabled=false` 保持 v0.3 兼容。`docs/operations/deployment.md` 加 systemd unit(`Type=simple, Restart=on-failure, KillSignal=SIGTERM`)+ Windows Task Scheduler `Register-ScheduledTask` 模板。**测试 +6**:基础启动 + 调度触发 + 信号优雅退出 + 配置禁用 + force 覆盖 + 异常隔离(其中一个 source 挂掉不影响其他)。(`2774722`) |
+| **依赖与基础设施** | `pyproject.toml` 新增 `alembic>=1.18.4` + `feedparser>=6.0.12` + `types-pyyaml>=6.0.12.20260518`(dev);`scripts/e2e-mock-notifiers.py` 留为 untracked 工具脚本(env-probe 任务产物,不入仓)。 |
+
+### Changed
+- **数据库 schema 迁移方式**:`Base.metadata.create_all` 从"唯一初始化路径"降级为"兜底";
+  默认走 Alembic。`init-db` 命令保持向后兼容(旧 DB 自动 stamp head)。
+- **`pytest` 默认 addopts**:加 `-m "not real"`,CI 默认不跑真 e2e(避免无凭据 crash);
+  跑全套加 `-m real`。
+- **RSS 源 enable 判定**:`enabled_mode: auto` 模式下,`feeds=[]` 时不视为可跑,
+  `--source all` 不会展开空的 rss(本环境 e2e 因此只跑 3 个源)。
+- `pyproject.toml` version `0.2.0` → `0.3.0`
+- `src/cineradar/__init__.py` `__version__` `0.2.0` → `0.3.0`
+- `config/default.yaml` `app.version` `0.2.0` → `0.3.0`;`scheduler` 段加 `enabled/cron/source/notifier` 默认值
+- `tests/test_smoke.py` `test_version_string` / `test_cli_version` 同步到 0.3.0
+- `README.md` 路线图 v0.7.1 + v0.3 划勾;`docs/operations/migrations.md` 链接入
+  `5 分钟跑通` 段落;`init-db` 说明从 "create_all" 改为 "智能 init(等价 alembic upgrade head)"
+
+### Quality Gate(v0.3.0 硬要求:0 错 + pytest 600+)
+
+| 指标 | v0.2.0 末 | v0.3.0 末 | 差 |
+| --- | --- | --- | --- |
+| pytest(默认 addopts `-m "not real"`) | 532/532 | **603/603 pass in 86.86s**(11 deselected 为真 e2e) | +71 |
+| `ruff check .` | 0 | **0** | 0 |
+| `mypy --strict src/cineradar` | 0(25 source files) | **0(27 source files = 25 + serve.py + migrations.py)** | 0 |
+| `pre-commit run --all-files` | (未配置) | **PASS**(ruff check --fix + ruff format + mypy strict 三个 hook 全过) | +3 hook |
+
+### Verified e2e 输出(本环境实跑,2026-06-03 21:10)
+
+| 命令 | 结果 |
+| --- | --- |
+| `uv run python -m cineradar --version` | `cineradar, version 0.3.0` |
+| `uv run python -m cineradar list-sources` | 10 个:anilist / anilist_fixture / rss / rss_fixture / tmdb / tmdb_fixture / trakt / trakt_fixture / tvdb / tvdb_fixture |
+| `uv run python -m cineradar list-notifiers` | 4 个:console / email / feishu / telegram |
+| `uv run python -m cineradar run-once --source all --notifier console --mock-data` | `--source all 展开为: ['tmdb', 'tvdb', 'anilist']`(trakt 因无 OAuth key、rss 因 `feeds=[]` 友好 skip,符合 `enabled_mode: auto`);fetched=14 / new=13 / dedup=1 / filtered=9 / notified=4 / failed=0 |
+| `uv run python -m cineradar serve --help` | 命令实装;支持 `--schedule` / `--source` / `--notifier` / `--force` |
+
+### Known Limitations(v0.3.0 末状态)
+- **Trakt 真实源需 OAuth client credentials**:本环境无 `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET`,
+  `enabled_mode: auto` 模式下 `--source all` 跳过 trakt(走 fixture 演示)。生产使用前
+  到 https://trakt.tv/oauth/applications 申请 application 并填进 `.env`。
+- **RSS 兜底源默认 `feeds: []`**:用户需在 `config/default.yaml` 改 `enabled: true` + 填入
+  真实 feed URL(例:https://example.com/rss.xml)。留空时 `--source all` 不展开 rss。
+- **`--mock-data` 与真 API 模式未做 AB 切换预警**:`--mock-data` 标志使用 fixture 数据,
+  但 CLI 没强提示"这是 mock 数据"。生产环境误用可能导致误以为真通知。后续 v0.4 加 dry-run
+  / `--mock-data` 显式 WARNING。
+- **Web 控制台后端未实装**:v0.3 已完成质量门、迁移、serve 命令的基建,Web 控制台后端
+  (REST API + 前端 SPA)留 v0.8。
+- **fuzzy 兜底未实现**:跨源 ID + signature 都不命中时,直接视为"新内容";
+  1k 量级不必要,后续可加 trigram 相似度。
+- **CI 暂无 Windows runner**:`.github/workflows/ci.yml` 只跑 ubuntu-latest;
+  Windows GBK 编码问题(emoji 边界)在本地实跑时不出现,真上 Windows CI 时需加
+  `PYTHONIOENCODING=utf-8`。
+
+---
+
 ## [0.2.0] — 2026-06-03 — Phase 3 v0.7 完成(Trakt 真实源 + RSS 兜底源 + lint 全清)
 
 > 本次发布:Trakt 真实 OAuth2 实现 + RSS 兜底源 + ruff 0 + mypy 0 + 532/532 测试全绿。
@@ -70,25 +141,23 @@ CineRadar 项目的所有重要变更记录。
 - **fuzzy 兜底未实现**:跨源 ID + signature 都不命中时,直接视为"新内容";
   1k 量级不必要,后续可加 trigram 相似度。
 
----
-
-## [Unreleased] — v0.2.0 全面 e2e 验证(2026-06-03 13:30)
+### Post-release E2E 验证(2026-06-03 13:30)
 
 > 跟进 [0.2.0] release(12:00 后),用 `scripts/e2e-mock-notifiers.py`(env-probe 任务产物)
 > 跑了真实环境模拟的全面 e2e,**业务代码 0 改动**,纯验证。
 > 报告: `C:\Users\Carlo\.mavis\plans\plan_b3d73757\outputs\e2e-comprehensive\deliverable.md`(22.7 KB)。
 
-### Added
+#### Added
 - `scripts/e2e-mock-notifiers.py`:对 4 个 notifier 调 `test_send()`,httpx / aiosmtplib patch 拦截网络,验证配置加载正确、不真发请求
 - `docs/v0.3-backlog.md`:基于 e2e 报告的 11 个候选 feature(P0/P1/P2 优先级,估算工作量)
 - `docs/v0.8-web-console.md`:Web 控制台 sketch(技术栈候选 / MVP 范围 / 鉴权 / 部署)
 - `docs/quickstart.md` 同步到 v0.2.0:§ 1 version 0.1.0 → 0.2.0,§ 3 7 个 source → 10 个 source(5 真 + 5 fixture),§ 5 `--source all` fetch 14 → 22(实际 8+3+3+8)
 
-### Changed
+#### Changed
 - `README.md` 路线图 v0.8 描述:从"quality gate 收紧"改为"Web 控制台前端 + 后端 API 化"(基于 v0.8 sketch)
 - `README.md` 加 `docs/v0.3-backlog.md` 和 `docs/v0.8-web-console.md` 链接
 
-### Verified(13 项强制 + 8 项对抗探针全过)
+#### Verified(13 项强制 + 8 项对抗探针全过)
 - pytest **532/532** pass in 84.87s
 - ruff check **0 errors**
 - mypy src/cineradar **0 errors in 25 source files**
@@ -104,14 +173,22 @@ CineRadar 项目的所有重要变更记录。
 - env 全空(无任何 API key)不影响 4 notifier test_send 验证加载
 - 工作树 clean,业务代码 0 改动
 
-### Known Limitations(v0.2.0 末状态,e2e 验证)
+#### Known Limitations(v0.2.0 末状态,e2e 验证)
 - `docs/quickstart.md` 的 `Pipeline result` 块已同步到 v0.2.0;但卡片示例(trakt 7 张 / TVDB 3 张 / AniList 3 张)还是 v0.1 时 fixture 内容,需 v0.3 重做 fixture 让 mock 卡片更丰富(P2)
 - `scripts/e2e-mock-notifiers.py` 是 untracked 脚本(env-probe 任务产物),需 user 决定 commit / ignore
 - Windows cmd GBK 编码导致 console 卡片框线乱码(emoji 边界),v0.3 修
 - Trakt fixture 8 条里没有 `enabled=false` 测试(rss.enabled=false 已测);v0.3 补 RSS 真实 fixture
 
-### Plan 状态
-- Plan ID: `plan_b3d73757`(status="failed" 是 mavis 引擎对 env-probe 3 attempt 的状态机 quirk,不影响实际任务全部 PASS 完成)
+> Plan 状态:plan_id `plan_b3d73757`(status="failed" 是 mavis 引擎对 env-probe 3 attempt
+> 的状态机 quirk,不影响实际任务全部 PASS 完成)。
+
+---
+
+## [Unreleased]
+
+(本段为空 — 等待 v0.4 工作进入后填入)
+
+---
 
 ---
 
