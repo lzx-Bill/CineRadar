@@ -5,22 +5,23 @@ CineRadar 项目的所有重要变更记录。
 
 ---
 
-## [Unreleased] — v0.7 Trakt 真实源 + RSS 兜底源
+## [0.2.0] — 2026-06-03 — Phase 3 v0.7 完成(Trakt 真实源 + RSS 兜底源 + lint 全清)
+
+> 本次发布:Trakt 真实 OAuth2 实现 + RSS 兜底源 + ruff 0 + mypy 0 + 532/532 测试全绿。
+> e2e 实测见本仓库 `.mavis/plans/outputs/phase3-v07-e2e/deliverable.md`。
 
 ### Added
-- **Trakt 真实源**(`src/cineradar/sources/trakt.py`,754 行):
-  OAuth2 client credentials 流程,trending / popular / anticipated 端点,
-  4 req/s 限速,3 次重试(5xx / 超时 / 429 守 Retry-After),内存 + 磁盘双层
-  token 缓存(`data/trakt_token.json`),完整 34 用例测试。
-- **RSS 兜底源**(`src/cineradar/sources/rss.py`,393 行):
-  feedparser 解析,每 feed 1 req/s 限速,单 feed / 单 entry 失败隔离,
-  28 用例测试。
-- `src/cineradar/fixtures/trakt_movies.json` — 8 条 mock 电影(Dune / Oppenheimer / Poor Things / Spider-Verse / etc.)
-- `src/cineradar/fixtures/rss_feeds.json` — 2 个 mock feed,5 条 entry
-- `tests/test_source_trakt.py`(34 用例)+ `tests/test_source_rss.py`(28 用例)
-- `docs/sources/trakt.md` 重写(OAuth 流程 + 端点 + 限速 + 错误处理)
-- `docs/sources/rss.md` 新增(配置 feeds + signature + 兜底场景说明)
-- `pyproject.toml` + `uv.lock`:`feedparser>=6.0` 运行时依赖;`types-PyYAML` dev 依赖
+
+| Commit | 模块 | 摘要 |
+| --- | --- | --- |
+| `e0cf015` | source | **Trakt 真实源**(`src/cineradar/sources/trakt.py`,754 行):OAuth2 client credentials 流程,trending / popular / anticipated 端点,4 req/s 限速,3 次重试(5xx / 超时 / 429 守 Retry-After),内存 + 磁盘双层 token 缓存(`data/trakt_token.json`),完整 34 用例测试。**RSS 兜底源**(`src/cineradar/sources/rss.py`,393 行):feedparser 解析,每 feed 1 req/s 限速,单 feed / 单 entry 失败隔离,28 用例测试。 |
+| `e0cf015` | fixture | `src/cineradar/fixtures/trakt_movies.json`(8 条 mock 电影:Dune / Oppenheimer / Poor Things / Spider-Verse / etc.)+ `rss_feeds.json`(2 个 mock feed,5 条 entry) |
+| `e0cf015` | test | `tests/test_source_trakt.py`(34 用例)+ `tests/test_source_rss.py`(28 用例) |
+| `d4079d6` | docs | `docs/sources/trakt.md` 重写(OAuth 流程 + 端点 + 限速 + 错误处理)+ `docs/sources/rss.md` 新增(配置 feeds + signature + 兜底场景说明) |
+| `e0cf015` | deps | `pyproject.toml` + `uv.lock`:`feedparser>=6.0` 运行时依赖;`types-PyYAML` dev 依赖 |
+| `1dc153f` | lint-fix | ruff 7 错(dedup.py SIM103 / notifiers/console.py SIM105 / sources/tmdb.py N818 / sources/tvdb.py 2× N818 / tests/test_dedup.py F841 / tests/test_notifier_telegram.py N802)清零 |
+| `1dc153f` | mypy-fix | mypy 17 错清零:config.py / subscriptions.py `import-untyped`(types-PyYAML 装);logger.py StructlogError 加 type: ignore + cast;tvdb.py / tmdb.py / anilist.py 加 `ClassVar[str]` 给 `name`;tvdb.py cast token;telegram.py cast resp.json;cli.py 删 unused-ignore + cast test_send;pipeline.py 加 ClassVar;anilist.py 收紧 typing |
+| `481c68e` | mypy-env | `uv add --dev mypy>=1.8 types-pyyaml>=6.0.12.20260518` 强制装到项目 .venv(原 mypy 落到全局 D:\env\Python311 报 import-untyped 误错);trakt.py 删 1 个 redundant cast(mypy 1.18 新增 `warn_redundant_casts` 检测到) |
 
 ### Changed
 - `config/default.yaml`:`sources.trakt` 加 `client_id_env` / `client_secret_env`;
@@ -32,31 +33,42 @@ CineRadar 项目的所有重要变更记录。
   → `SourceError`,被 pipeline 隔离,不再"静默跳过")
 - `README.md` 路线图 v0.7 划掉打勾,数据源表加 Trakt / RSS 行
 - `README.md` 模块清单里 src/cineradar/ 行数 + tests/ 用例数更新
+- `pyproject.toml` version `0.1.0` → `0.2.0`
+- `src/cineradar/__init__.py` `__version__` `0.1.0` → `0.2.0`
+- `config/default.yaml` `app.version` `0.1.0` → `0.2.0`
 
-### Fixed
-- **质量门(必保)**:ruff 7 + mypy 17 全部清零(原 e2e-validation 报告的"必须
-  0 错"硬要求)。本任务 commit `1dc153f` 一次到位 — pytest 仍 100% 绿。
-  - ruff 7:dedup.py SIM103 / notifiers/console.py SIM105 / sources/tmdb.py
-    N818 / sources/tvdb.py 2× N818 / tests/test_dedup.py F841 /
-    tests/test_notifier_telegram.py N802
-  - mypy 17:config.py / subscriptions.py `import-untyped`(types-PyYAML 装);
-    logger.py StructlogError 加 type: ignore + cast;tvdb.py / tmdb.py /
-    anilist.py 加 `ClassVar[str]` 给 `name`;tvdb.py cast token;telegram.py
-    cast resp.json;cli.py 删 unused-ignore + cast test_send;pipeline.py 加
-    ClassVar;anilist.py 收紧 typing
+### Quality Gate(v0.7 硬要求:0 错)
 
-### 测试
-- 旧 470 → 新 **532 用例,all pass in 84.91s**
-- ruff check . : **0 errors**
-- mypy src/cineradar : **0 errors (25 source files)**
+| 指标 | v0.1.0 末 | v0.2.0 末 | 差 |
+| --- | --- | --- | --- |
+| pytest | 470/470 | **532/532 pass in 84.73s** | +62(Trakt 34 + RSS 28) |
+| `ruff check .` | 7 errors | **0 errors** | -7 |
+| `mypy src/cineradar` | 18 errors(25 source files) | **0 errors(25 source files)** | -18 |
 
-### Verified run-once 输出(mock 模式)
-- `--source trakt --notifier console --mock-data` → 8 fetched, 8 new,
-  8 notified(8 条 mock 电影)
-- `--source rss --notifier console --mock-data` → 5 fetched, 5 new,
-  5 notified(5 条 mock entries)
-- `--source trakt --source rss --notifier console --mock-data` →
-  13 fetched, 13 deduplicated(第二跑,内容已在库里)
+### Verified run-once 输出(e2e 实测,本环境无 Trakt 真 key,只跑 mock)
+
+| 命令 | fetched | new | deduplicated | filtered | notified | failed | 备注 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `--source all --notifier console --mock-data`(fresh DB) | 22 | 21 | 1 | 17 | 4 | 0 | 订阅命中 4 条(高分 tv/anime) |
+| `--source all --notifier console --mock-data`(再跑) | 22 | 0 | 22 | 0 | 0 | 0 | 内容已入库,全部去重 |
+| `--source rss --notifier console --mock-data` | 5 | 5 | 0 | 5 | 0 | 0 | RSS 全被订阅规则过滤(tmdb/tv/anime 类型不命中) |
+| `--source rss --notifier console --mock-data --subscriptions config/empty_subscriptions.yaml` | 5 | 5 | 0 | 0 | 5 | 0 | 空规则:全过 |
+
+### Known Limitations(v0.2.0 末状态)
+
+- **Trakt 还需要真 OAuth 才能跑非 mock**:本环境无 `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET`,
+  e2e 仅跑了 mock(8 条 fixture 电影)。生产使用前需到 https://trakt.tv/oauth/applications
+  申请 application,把 client_id / secret 填进 `.env`。
+- **RSS 兜底源默认 `enabled: false` + `feeds: []`**:用户需在 `config/default.yaml`
+  改 `enabled: true` 并填入真实 feed URL(例:https://example.com/rss.xml)。
+  留空时 `--source all` 不会展开 rss(本环境 e2e 因此只跑了 4 个源)。
+- **serve 命令尚未实装**:`ContentPipeline` 完整可跑,APScheduler 封装完成,
+  但 `serve` 子命令只是占位(打"未实现"就退)。生产用 cron / systemd +
+  `run-once` 组合即可。
+- **没有 Alembic 迁移**:schema 变更依赖 `Base.metadata.create_all` 兜底,
+  新表/新列需要手动 SQL。
+- **fuzzy 兜底未实现**:跨源 ID + signature 都不命中时,直接视为"新内容";
+  1k 量级不必要,后续可加 trigram 相似度。
 
 ---
 

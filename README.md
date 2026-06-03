@@ -6,10 +6,11 @@
 通过多源采集 + 跨源去重 + 关键词过滤,把"你关心的新片"精准推送到
 Telegram / 飞书 / 邮件等渠道。
 
-- **当前状态**:v0.7 完成,5 个真实数据源(TMDB / TVDB / AniList / **Trakt** / **RSS**)
+- **当前状态**:v0.2.0(v0.7 完成),5 个真实数据源(TMDB / TVDB / AniList / **Trakt** / **RSS**)
   + 5 个 fixture mock 源 + 4 个通知渠道(Console / Telegram / 飞书 / 邮件)
   + 订阅规则 + 跨源去重 + 端到端 `ContentPipeline`。
-- **代码量**: `src/cineradar/` 约 8500 行,`tests/` 约 532 个测试用例。
+- **质量门**:`pytest 532/532 pass`,`ruff check . 0 errors`,`mypy src/cineradar 0 errors (25 source files)`。
+- **代码量**: `src/cineradar/` 约 7000 行(25 个 .py 文件),`tests/` 约 7400 行(532 个测试用例,12 个 .py 文件)。
 - **依赖**:Python 3.11+ / httpx / SQLAlchemy 2 async / APScheduler / structlog /
   tenacity / aiosmtplib / feedparser。**无需**任何外部数据库,默认 SQLite。
 
@@ -22,7 +23,7 @@ git clone <repo-url>
 cd cineradar
 uv sync
 uv run python -m cineradar init-db
-uv run python -m cineradar list-sources          # 看到 7 个 source(4 真实 + 3 fixture)
+uv run python -m cineradar list-sources          # 看到 10 个 source(5 真实 + 5 fixture)
 uv run python -m cineradar list-notifiers        # 看到 4 个 notifier
 uv run python -m cineradar run-once --source tmdb --notifier console --mock-data
 ```
@@ -191,13 +192,14 @@ CineRadar/
 │   │   └── fixtures/               # mock JSON(tmdb_movies / tvdb_shows / anilist_anime / trakt_movies / rss_feeds)
 │   └── notifiers/                  # 通知渠道
 │       ├── console.py / telegram.py / feishu.py / email.py
-├── tests/                          # ~220 用例
-│   ├── test_dedup.py               # 67 用例
-│   ├── test_source_*.py            # 三个 source 各 ~50 用例
-│   ├── test_notifier_*.py          # 四个 notifier 各 ~30 用例
+├── tests/                          # 532 用例
+│   ├── test_smoke.py               # 8 用例(import / CLI / fixture 存在性)
+│   ├── test_dedup.py               # 67 用例(normalize / signature / merge / repo)
+│   ├── test_source_*.py            # 5 个 source(tmdb 25 / tvdb 46 / anilist 50 / **trakt 34** / **rss 28**)
+│   ├── test_notifier_*.py          # 4 个 notifier(telegram 36 / feishu 51 / email 88)
 │   ├── test_subscriptions.py       # 63 用例
 │   ├── test_integration_mvp.py     # 端到端 Phase 1
-│   └── test_integration_v2.py      # 端到端 Phase 2
+│   └── test_integration_v2.py      # 端到端 Phase 2(含 Trakt / RSS 集成)
 ├── config/                         # 配置
 │   ├── default.yaml
 │   ├── subscriptions.yaml

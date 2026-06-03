@@ -6,7 +6,7 @@
 
 app:
   name: cineradar
-  version: 0.1.0
+  version: 0.2.0
   timezone: Asia/Shanghai
   log_level: INFO
   log_format: console  # console | json
