@@ -166,23 +166,37 @@ class TestComputeSignature:
     def test_same_movie_different_sources_same_signature(self) -> None:
         # TMDB 拉到的 + TVDB 拉到的,同一电影,tmdb_id 相同 → 同一签名
         c1 = Content(
-            source="tmdb", external_id="603", type="movie", title="The Matrix",
-            tmdb_id=603, year=1999,
+            source="tmdb",
+            external_id="603",
+            type="movie",
+            title="The Matrix",
+            tmdb_id=603,
+            year=1999,
         )
         c2 = Content(
-            source="tvdb", external_id="matrix-1999", type="movie", title="The Matrix",
-            tmdb_id=603, year=1999,
+            source="tvdb",
+            external_id="matrix-1999",
+            type="movie",
+            title="The Matrix",
+            tmdb_id=603,
+            year=1999,
         )
         assert compute_signature(c1) == compute_signature(c2)
 
     def test_same_movie_imdb_only_same_signature(self) -> None:
         # 不同源,只有 imdb_id 相同 → 仍能匹配
         c1 = Content(
-            source="trakt", external_id="trakt-1", type="movie", title="The Matrix",
+            source="trakt",
+            external_id="trakt-1",
+            type="movie",
+            title="The Matrix",
             imdb_id="tt0133093",
         )
         c2 = Content(
-            source="rss", external_id="rss-1", type="movie", title="The Matrix Reloaded",
+            source="rss",
+            external_id="rss-1",
+            type="movie",
+            title="The Matrix Reloaded",
             imdb_id="tt0133093",
         )
         assert compute_signature(c1) == compute_signature(c2)
@@ -221,10 +235,17 @@ class TestComputeSignature:
 
     def test_signature_with_only_release_date(self) -> None:
         # 没有显式 year 但有 release_date
-        c1 = Content(source="rss", external_id="r1", type="movie", title="Foo",
-                     release_date="2020-05-15")
-        c2 = Content(source="rss", external_id="r2", type="movie", title="Foo",
-                     release_date="2020-01-01", year=2020)
+        c1 = Content(
+            source="rss", external_id="r1", type="movie", title="Foo", release_date="2020-05-15"
+        )
+        c2 = Content(
+            source="rss",
+            external_id="r2",
+            type="movie",
+            title="Foo",
+            release_date="2020-01-01",
+            year=2020,
+        )
         assert compute_signature(c1) == compute_signature(c2)
 
     def test_signature_with_chinese_title(self) -> None:
@@ -254,10 +275,10 @@ class TestFindDuplicates:
     def test_five_items_two_pairs_returns_three_keys(self) -> None:
         # 5 条内容:2 对重复 + 1 个不重复
         items = [
-            self._content("tmdb", "1", "The Matrix", 1999, tmdb_id=603),   # pair 1
+            self._content("tmdb", "1", "The Matrix", 1999, tmdb_id=603),  # pair 1
             self._content("tvdb", "m1", "The Matrix", 1999, tmdb_id=603),  # pair 1
             self._content("tmdb", "2", "Inception", 2010, tmdb_id=27205),  # unique
-            self._content("rss", "a", "Dune", 2021, tmdb_id=438631),       # pair 2
+            self._content("rss", "a", "Dune", 2021, tmdb_id=438631),  # pair 2
             self._content("anilist", "d1", "Dune", 2021, tmdb_id=438631),  # pair 2
         ]
         result = find_duplicates(items)
@@ -265,8 +286,10 @@ class TestFindDuplicates:
         for sig, group in result.items():
             assert len(group) == 2
         # 计算签名直接定位两条 pair
-        sigs = {compute_signature(self._content("tmdb", "1", "The Matrix", 1999, tmdb_id=603)),
-                compute_signature(self._content("rss", "a", "Dune", 2021, tmdb_id=438631))}
+        sigs = {
+            compute_signature(self._content("tmdb", "1", "The Matrix", 1999, tmdb_id=603)),
+            compute_signature(self._content("rss", "a", "Dune", 2021, tmdb_id=438631)),
+        }
         assert set(result.keys()) == sigs
 
     def test_no_duplicates_returns_empty(self) -> None:
@@ -306,29 +329,54 @@ class TestMergeContents:
     """字段合并优先级。"""
 
     def test_poster_url_prefers_original_size(self) -> None:
-        a = Content(source="tmdb", external_id="1", type="movie", title="X",
-                    poster_url="https://image.tmdb.org/t/p/w500/abc.jpg")
-        b = Content(source="tvdb", external_id="2", type="movie", title="X",
-                    poster_url="https://image.tmdb.org/t/p/original/abc.jpg")
+        a = Content(
+            source="tmdb",
+            external_id="1",
+            type="movie",
+            title="X",
+            poster_url="https://image.tmdb.org/t/p/w500/abc.jpg",
+        )
+        b = Content(
+            source="tvdb",
+            external_id="2",
+            type="movie",
+            title="X",
+            poster_url="https://image.tmdb.org/t/p/original/abc.jpg",
+        )
         merged = merge_contents([a, b])
         assert merged.poster_url is not None
         assert "original" in merged.poster_url
 
     def test_poster_url_prefers_larger_when_no_hint(self) -> None:
-        a = Content(source="a", external_id="1", type="movie", title="X",
-                    poster_url="https://x.com/small.jpg")
-        b = Content(source="b", external_id="2", type="movie", title="X",
-                    poster_url="https://x.com/large-with-more-params.jpg")
+        a = Content(
+            source="a",
+            external_id="1",
+            type="movie",
+            title="X",
+            poster_url="https://x.com/small.jpg",
+        )
+        b = Content(
+            source="b",
+            external_id="2",
+            type="movie",
+            title="X",
+            poster_url="https://x.com/large-with-more-params.jpg",
+        )
         merged = merge_contents([a, b])
         assert merged.poster_url == "https://x.com/large-with-more-params.jpg"
 
     def test_overview_takes_longest(self) -> None:
-        a = Content(source="a", external_id="1", type="movie", title="X",
-                    overview="Short.")
-        b = Content(source="b", external_id="2", type="movie", title="X",
-                    overview="A much longer overview with more details and context.")
-        c = Content(source="c", external_id="3", type="movie", title="X",
-                    overview="Medium length overview")
+        a = Content(source="a", external_id="1", type="movie", title="X", overview="Short.")
+        b = Content(
+            source="b",
+            external_id="2",
+            type="movie",
+            title="X",
+            overview="A much longer overview with more details and context.",
+        )
+        c = Content(
+            source="c", external_id="3", type="movie", title="X", overview="Medium length overview"
+        )
         merged = merge_contents([a, b, c])
         assert merged.overview == "A much longer overview with more details and context."
 
@@ -342,8 +390,15 @@ class TestMergeContents:
     def test_external_ids_are_unioned(self) -> None:
         a = Content(source="tmdb", external_id="1", type="movie", title="X", tmdb_id=100)
         b = Content(source="tvdb", external_id="2", type="movie", title="X", tvdb_id=200)
-        c = Content(source="rss", external_id="3", type="movie", title="X",
-                    tmdb_id=100, anilist_id=300, imdb_id="tt1234567")
+        c = Content(
+            source="rss",
+            external_id="3",
+            type="movie",
+            title="X",
+            tmdb_id=100,
+            anilist_id=300,
+            imdb_id="tt1234567",
+        )
         merged = merge_contents([a, b, c])
         assert merged.tmdb_id == 100
         assert merged.tvdb_id == 200
@@ -351,10 +406,20 @@ class TestMergeContents:
         assert merged.imdb_id == "tt1234567"
 
     def test_raw_data_is_merged(self) -> None:
-        a = Content(source="a", external_id="1", type="movie", title="X",
-                    raw_data={"k1": "v1", "shared": {"a": 1, "b": 2}})
-        b = Content(source="b", external_id="2", type="movie", title="X",
-                    raw_data={"k2": "v2", "shared": {"b": 99, "c": 3}})
+        a = Content(
+            source="a",
+            external_id="1",
+            type="movie",
+            title="X",
+            raw_data={"k1": "v1", "shared": {"a": 1, "b": 2}},
+        )
+        b = Content(
+            source="b",
+            external_id="2",
+            type="movie",
+            title="X",
+            raw_data={"k2": "v2", "shared": {"b": 99, "c": 3}},
+        )
         merged = merge_contents([a, b])
         assert merged.raw_data is not None
         # 顺序: b 在 a 后,b 覆盖 a 的 b:2 → 99
@@ -387,13 +452,11 @@ class TestMergeContents:
 
     def test_signature_recomputed_after_merge(self) -> None:
         a = Content(source="rss", external_id="1", type="movie", title="X", year=2020)
-        b = Content(source="rss", external_id="2", type="movie", title="X", year=2020,
-                    tmdb_id=100)
+        b = Content(source="rss", external_id="2", type="movie", title="X", year=2020, tmdb_id=100)
         merged = merge_contents([a, b])
         # merged 现在有 tmdb_id,signature 应基于此重算
         assert merged.signature == compute_signature(
-            Content(source="rss", external_id="1", type="movie", title="X", year=2020,
-                    tmdb_id=100)
+            Content(source="rss", external_id="1", type="movie", title="X", year=2020, tmdb_id=100)
         )
 
     def test_empty_list_raises(self) -> None:
@@ -418,8 +481,12 @@ class TestDeduplicatorUpsert:
     async def test_new_content_returns_created_true(self, in_memory_db) -> None:
         dedup = Deduplicator(in_memory_db)
         c = Content(
-            source="tmdb", external_id="603", type="movie", title="The Matrix",
-            tmdb_id=603, year=1999,
+            source="tmdb",
+            external_id="603",
+            type="movie",
+            title="The Matrix",
+            tmdb_id=603,
+            year=1999,
         )
         saved, created = await dedup.upsert(c)
         assert created is True
@@ -429,16 +496,26 @@ class TestDeduplicatorUpsert:
     async def test_duplicate_upsert_returns_created_false(self, in_memory_db) -> None:
         dedup = Deduplicator(in_memory_db)
         c1 = Content(
-            source="tmdb", external_id="603", type="movie", title="The Matrix",
-            tmdb_id=603, year=1999, vote_average=8.7,
+            source="tmdb",
+            external_id="603",
+            type="movie",
+            title="The Matrix",
+            tmdb_id=603,
+            year=1999,
+            vote_average=8.7,
         )
         first, created1 = await dedup.upsert(c1)
         assert created1 is True
 
         # 来自另一个源,带更多信息
         c2 = Content(
-            source="tvdb", external_id="matrix-1999", type="movie", title="The Matrix",
-            tmdb_id=603, year=1999, vote_average=8.5,
+            source="tvdb",
+            external_id="matrix-1999",
+            type="movie",
+            title="The Matrix",
+            tmdb_id=603,
+            year=1999,
+            vote_average=8.5,
             overview="A computer hacker learns from mysterious rebels about the true nature of his reality.",
         )
         second, created2 = await dedup.upsert(c2)
@@ -455,13 +532,21 @@ class TestDeduplicatorUpsert:
         # 第一条无跨源 ID,只靠 title+year+type
         dedup = Deduplicator(in_memory_db)
         c1 = Content(
-            source="rss", external_id="r1", type="movie", title="Dune", year=2021,
+            source="rss",
+            external_id="r1",
+            type="movie",
+            title="Dune",
+            year=2021,
         )
         first, created1 = await dedup.upsert(c1)
         assert created1 is True
 
         c2 = Content(
-            source="rss", external_id="r2", type="movie", title="Dune", year=2021,
+            source="rss",
+            external_id="r2",
+            type="movie",
+            title="Dune",
+            year=2021,
         )
         second, created2 = await dedup.upsert(c2)
         assert created2 is False
@@ -479,20 +564,27 @@ class TestDeduplicatorUpsert:
 
     async def test_upsert_unions_external_ids(self, in_memory_db) -> None:
         dedup = Deduplicator(in_memory_db)
-        c1 = Content(source="tmdb", external_id="1", type="movie", title="X",
-                     tmdb_id=100, year=2020)
+        c1 = Content(
+            source="tmdb", external_id="1", type="movie", title="X", tmdb_id=100, year=2020
+        )
         await dedup.upsert(c1)
 
-        c2 = Content(source="tvdb", external_id="2", type="movie", title="X",
-                     tmdb_id=100, tvdb_id=200, year=2020)
+        c2 = Content(
+            source="tvdb",
+            external_id="2",
+            type="movie",
+            title="X",
+            tmdb_id=100,
+            tvdb_id=200,
+            year=2020,
+        )
         merged, _ = await dedup.upsert(c2)
         assert merged.tmdb_id == 100
         assert merged.tvdb_id == 200
 
     async def test_repository_get_by_external_id(self, in_memory_db) -> None:
         dedup = Deduplicator(in_memory_db)
-        c = Content(source="tmdb", external_id="1", type="movie", title="X",
-                    tmdb_id=100, year=2020)
+        c = Content(source="tmdb", external_id="1", type="movie", title="X", tmdb_id=100, year=2020)
         await dedup.upsert(c)
 
         repo = ContentRepository(in_memory_db)
@@ -505,8 +597,7 @@ class TestDeduplicatorUpsert:
 
     async def test_repository_get_by_source_external_id(self, in_memory_db) -> None:
         dedup = Deduplicator(in_memory_db)
-        c = Content(source="tmdb", external_id="abc", type="movie", title="X",
-                    year=2020)
+        c = Content(source="tmdb", external_id="abc", type="movie", title="X", year=2020)
         await dedup.upsert(c)
 
         repo = ContentRepository(in_memory_db)
@@ -516,8 +607,7 @@ class TestDeduplicatorUpsert:
 
     async def test_repository_get_by_signature(self, in_memory_db) -> None:
         dedup = Deduplicator(in_memory_db)
-        c = Content(source="rss", external_id="r1", type="movie", title="X",
-                    year=2020)
+        c = Content(source="rss", external_id="r1", type="movie", title="X", year=2020)
         saved, _ = await dedup.upsert(c)
 
         repo = ContentRepository(in_memory_db)
@@ -538,8 +628,13 @@ class TestEndToEndDedup:
         dedup = Deduplicator(in_memory_db)
         # TMDB 拉到的(overview 短,评分 7.0)
         c_tmdb = Content(
-            source="tmdb", external_id="603", type="movie", title="The Matrix",
-            tmdb_id=603, year=1999, vote_average=7.0,
+            source="tmdb",
+            external_id="603",
+            type="movie",
+            title="The Matrix",
+            tmdb_id=603,
+            year=1999,
+            vote_average=7.0,
             overview="A hacker discovers reality.",
             poster_url="https://image.tmdb.org/t/p/w500/abc.jpg",
             raw_data={"source_meta": {"tmdb": "fetched"}},
@@ -549,8 +644,14 @@ class TestEndToEndDedup:
 
         # TVDB 拉到的(overview 长,评分 8.7,海报更大)
         c_tvdb = Content(
-            source="tvdb", external_id="matrix-1999", type="movie", title="The Matrix",
-            tmdb_id=603, tvdb_id=999, year=1999, vote_average=8.7,
+            source="tvdb",
+            external_id="matrix-1999",
+            type="movie",
+            title="The Matrix",
+            tmdb_id=603,
+            tvdb_id=999,
+            year=1999,
+            vote_average=8.7,
             overview=(
                 "A computer hacker learns from mysterious rebels about the true nature "
                 "of his reality and his role in the war against its controllers."
@@ -579,6 +680,7 @@ class TestEndToEndDedup:
         from sqlalchemy import func, select
 
         from cineradar.db_models import Content as ContentModel
+
         async with in_memory_db() as s:
             count_q = select(func.count()).select_from(ContentModel)
             count = (await s.execute(count_q)).scalar_one()

@@ -115,9 +115,7 @@ class TestSubscriptionRuleDataclass:
 
     def test_from_dict_drops_unknown_type(self) -> None:
         """type_filter 包含未知值时,日志告警并丢弃非法值。"""
-        r = SubscriptionRule.from_dict(
-            {"name": "r1", "type_filter": ["movie", "bogus", "tv"]}
-        )
+        r = SubscriptionRule.from_dict({"name": "r1", "type_filter": ["movie", "bogus", "tv"]})
         assert r.type_filter == ["movie", "tv"]
 
     def test_from_dict_rejects_non_list_type_filter(self) -> None:
@@ -129,9 +127,7 @@ class TestSubscriptionRuleDataclass:
             SubscriptionRule.from_dict({"name": ""})
 
     def test_from_dict_ignores_extra_fields(self) -> None:
-        r = SubscriptionRule.from_dict(
-            {"name": "r1", "future_field": "ignored"}
-        )
+        r = SubscriptionRule.from_dict({"name": "r1", "future_field": "ignored"})
         assert r.name == "r1"
 
     def test_from_dict_rejects_non_dict(self) -> None:
@@ -730,7 +726,9 @@ async def test_pipeline_engine_disabled_rules_pass_all(_pipeline_factory) -> Non
     src = _SilentSource(items)
     notifier = _RecordingNotifier()
     rule = SubscriptionRule(
-        name="never", type_filter=["tv"], enabled=False  # 不可能命中
+        name="never",
+        type_filter=["tv"],
+        enabled=False,  # 不可能命中
     )
     engine = SubscriptionEngine(rules=[rule])
     pipeline = ContentPipeline(

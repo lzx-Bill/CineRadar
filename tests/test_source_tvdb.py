@@ -221,9 +221,7 @@ class TestJwtAuth:
                 },
             )
 
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 # 第一次请求 → 触发登录
                 data = await client.get_series_extended(81189)
 
@@ -255,9 +253,7 @@ class TestJwtAuth:
                 },
             )
 
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 await client.get_series_extended(1)
                 await client.get_series_extended(2)
 
@@ -287,9 +283,7 @@ class TestJwtAuth:
                 json={"status": "success", "data": {"id": 2, "name": "B"}},
             )
 
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 # 第一次请求 → 登录拿 jwt-first
                 await client.get_series_extended(1)
                 # 模拟过期
@@ -302,29 +296,21 @@ class TestJwtAuth:
     async def test_login_failure_raises_source_error(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
             router.post("/login").respond(401, text="invalid pin")
-            async with TVDBClient(
-                api_key="bad", pin="bad", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="bad", pin="bad", rate_limit_per_second=0) as client:
                 with pytest.raises(SourceError, match="登录失败 401"):
                     await client.get_series_extended(1)
 
     async def test_login_non_json_raises(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
             router.post("/login").respond(200, text="not json")
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 with pytest.raises(SourceError, match="非 JSON"):
                     await client.get_series_extended(1)
 
     async def test_login_response_without_token_raises(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {}}
-            )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            router.post("/login").respond(200, json={"status": "success", "data": {}})
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 with pytest.raises(SourceError, match="响应无 token"):
                     await client.get_series_extended(1)
 
@@ -350,9 +336,7 @@ class TestEndpoints:
                     ],
                 },
             )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 ids = await client.get_series_updates(since=1700000000)
             # 去重
             assert ids == [12345, 81189]
@@ -367,34 +351,22 @@ class TestEndpoints:
         from datetime import datetime
 
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             route = router.get("/updateseries").respond(
                 200, json={"status": "success", "data": [{"id": 1}]}
             )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 # 传 datetime
-                await client.get_series_updates(
-                    since=datetime(2024, 1, 1, tzinfo=UTC)
-                )
+                await client.get_series_updates(since=datetime(2024, 1, 1, tzinfo=UTC))
             req = route.calls[0].request
             assert req.url.params["since"] == "1704067200"  # 2024-01-01 UTC
 
     async def test_get_series_updates_none_uses_24h(self) -> None:
         """``since=None`` 时自动取 24h 前(默认行为)。"""
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
-            route = router.get("/updateseries").respond(
-                200, json={"status": "success", "data": []}
-            )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
+            route = router.get("/updateseries").respond(200, json={"status": "success", "data": []})
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 before = int(time.time()) - 24 * 3600
                 await client.get_series_updates()
             req = route.calls[0].request
@@ -404,9 +376,7 @@ class TestEndpoints:
 
     async def test_get_series_extended_returns_data(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             route = router.get("/series/81189/extended").respond(
                 200,
                 json={
@@ -414,21 +384,15 @@ class TestEndpoints:
                     "data": {"id": 81189, "name": "Breaking Bad"},
                 },
             )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 data = await client.get_series_extended(81189)
             assert data["id"] == 81189
             assert route.call_count == 1
 
     async def test_get_season_extended(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
-            route = router.get(
-                "/series/81189/seasons/default"
-            ).respond(
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
+            route = router.get("/series/81189/seasons/default").respond(
                 200,
                 json={
                     "status": "success",
@@ -438,9 +402,7 @@ class TestEndpoints:
                     ],
                 },
             )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 seasons = await client.get_season_extended(81189, "default")
             assert len(seasons) == 2
             assert seasons[0]["number"] == 1
@@ -448,9 +410,7 @@ class TestEndpoints:
 
     async def test_get_episode_extended(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             route = router.get("/episodes/100/extended").respond(
                 200,
                 json={
@@ -463,18 +423,14 @@ class TestEndpoints:
                     },
                 },
             )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 ep = await client.get_episode_extended(100)
             assert ep["name"] == "Pilot"
             assert route.call_count == 1
 
     async def test_search_series(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             route = router.get("/search").respond(
                 200,
                 json={
@@ -485,9 +441,7 @@ class TestEndpoints:
                     ],
                 },
             )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 results = await client.search_series("Breaking Bad", limit=5)
             assert len(results) == 2
             assert route.call_count == 1
@@ -498,12 +452,8 @@ class TestEndpoints:
 
     async def test_search_series_empty_query_returns_empty(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 results = await client.search_series("   ")
             assert results == []
 
@@ -515,9 +465,7 @@ class TestEndpoints:
 class TestRetry:
     async def test_5xx_then_success(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             route = router.get("/series/1/extended").mock(
                 side_effect=[
                     httpx.Response(503, text="upstream"),
@@ -540,12 +488,8 @@ class TestRetry:
 
     async def test_5xx_exhausted_raises_source_error(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
-            route = router.get("/series/1/extended").mock(
-                side_effect=[httpx.Response(500)] * 5
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
+            route = router.get("/series/1/extended").mock(side_effect=[httpx.Response(500)] * 5)
             async with TVDBClient(
                 api_key="k", pin="p", rate_limit_per_second=0, max_retries=3
             ) as client:
@@ -556,12 +500,8 @@ class TestRetry:
 
     async def test_4xx_no_retry(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
-            route = router.get("/series/9999999/extended").respond(
-                404, text="not found"
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
+            route = router.get("/series/9999999/extended").respond(404, text="not found")
             async with TVDBClient(
                 api_key="k", pin="p", rate_limit_per_second=0, max_retries=3
             ) as client:
@@ -573,9 +513,7 @@ class TestRetry:
     async def test_429_with_retry_after(self) -> None:
         """429 + Retry-After → 自动 sleep 后重试,最终成功。"""
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             route = router.get("/series/1/extended").mock(
                 side_effect=[
                     httpx.Response(429, headers={"Retry-After": "1"}, text="slow down"),
@@ -602,9 +540,7 @@ class TestRetry:
     async def test_429_exhausted(self) -> None:
         """连续 429 → 重试耗尽,抛 SourceError 并说明 Retry-After。"""
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             route = router.get("/series/1/extended").respond(
                 429, headers={"Retry-After": "5"}, text="slow down"
             )
@@ -620,9 +556,7 @@ class TestRetry:
             raise httpx.TimeoutException("simulated", request=request)
 
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             route = router.get("/series/1/extended").mock(side_effect=_timeout)
             async with TVDBClient(
                 api_key="k",
@@ -638,9 +572,7 @@ class TestRetry:
     async def test_401_business_error_clears_jwt(self) -> None:
         """业务 401(非 429) → 立即抛 SourceError,不重试。"""
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             route = router.get("/series/1/extended").respond(401, text="unauthorized")
             async with TVDBClient(
                 api_key="k", pin="p", rate_limit_per_second=0, max_retries=3
@@ -660,17 +592,13 @@ class TestRetry:
 class TestRateLimit:
     async def test_burst_is_throttled(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             router.get("/series/1/extended").respond(
                 200,
                 json={"status": "success", "data": {"id": 1, "name": "A"}},
             )
 
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=4
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=4) as client:
                 start = time.monotonic()
                 # 8 次拉取 → 至少需要 2 个窗口 ~1s
                 tasks = [client.get_series_extended(1) for _ in range(8)]
@@ -693,21 +621,13 @@ class TestRegistry:
 @pytest.mark.asyncio
 class TestTVDBShowSource:
     async def test_from_env_missing_credentials(self) -> None:
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k not in ("TVDB_API_KEY", "TVDB_PIN")
-        }
+        env = {k: v for k, v in os.environ.items() if k not in ("TVDB_API_KEY", "TVDB_PIN")}
         with patch.dict(os.environ, env, clear=True):
             with pytest.raises(SourceError, match="未检测到 TVDB 凭据"):
                 TVDBShowSource.from_env()
 
     async def test_from_env_with_credentials(self) -> None:
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k not in ("TVDB_API_KEY", "TVDB_PIN")
-        }
+        env = {k: v for k, v in os.environ.items() if k not in ("TVDB_API_KEY", "TVDB_PIN")}
         env["TVDB_API_KEY"] = "test-key"
         env["TVDB_PIN"] = "test-pin"
         with patch.dict(os.environ, env, clear=True):
@@ -721,9 +641,7 @@ class TestTVDBShowSource:
     async def test_fetch_with_24h_window(self) -> None:
         """端到端:24h 窗口 + 拉更新 + 拉详情 + 字段映射。"""
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             updates = router.get("/updateseries").respond(
                 200,
                 json={
@@ -762,12 +680,8 @@ class TestTVDBShowSource:
                 },
             )
 
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
-                src = TVDBShowSource(
-                    config={"options": {"days_back": 1}}
-                )
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
+                src = TVDBShowSource(config={"options": {"days_back": 1}})
                 src._client = client
                 contents = await src.fetch()
 
@@ -793,15 +707,9 @@ class TestTVDBShowSource:
     async def test_fetch_empty_updates(self) -> None:
         """没有更新时,fetch 返回空列表,不报错。"""
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
-            router.get("/updateseries").respond(
-                200, json={"status": "success", "data": []}
-            )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
+            router.get("/updateseries").respond(200, json={"status": "success", "data": []})
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 src = TVDBShowSource()
                 src._client = client
                 contents = await src.fetch()
@@ -810,9 +718,7 @@ class TestTVDBShowSource:
     async def test_fetch_failure_propagates(self) -> None:
         """更新接口全部 500 → 抛 SourceError。"""
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             router.get("/updateseries").respond(500, text="upstream")
             async with TVDBClient(
                 api_key="k", pin="p", rate_limit_per_second=0, max_retries=2
@@ -824,11 +730,7 @@ class TestTVDBShowSource:
 
     async def test_fetch_missing_credentials(self) -> None:
         """未配置 TVDB_API_KEY / TVDB_PIN → SourceError。"""
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k not in ("TVDB_API_KEY", "TVDB_PIN")
-        }
+        env = {k: v for k, v in os.environ.items() if k not in ("TVDB_API_KEY", "TVDB_PIN")}
         with patch.dict(os.environ, env, clear=True):
             src = TVDBShowSource()
             with pytest.raises(SourceError, match="未检测到 TVDB 凭据"):
@@ -837,9 +739,7 @@ class TestTVDBShowSource:
     async def test_fetch_dedupes_across_updates(self) -> None:
         """同一 series ID 在 updates 多次出现 → 只入库一次。"""
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             router.get("/updateseries").respond(
                 200,
                 json={
@@ -869,9 +769,7 @@ class TestTVDBShowSource:
                     ),
                 ]
             )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
                 src = TVDBShowSource()
                 src._client = client
                 contents = await src.fetch()
@@ -882,9 +780,7 @@ class TestTVDBShowSource:
     async def test_fetch_truncates_to_max_series(self) -> None:
         """max_series 限制时只拉前 N 部。"""
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.post("/login").respond(
-                200, json={"status": "success", "data": {"token": "t"}}
-            )
+            router.post("/login").respond(200, json={"status": "success", "data": {"token": "t"}})
             router.get("/updateseries").respond(
                 200,
                 json={
@@ -901,12 +797,8 @@ class TestTVDBShowSource:
                         "data": {"id": i, "name": f"Show {i}"},
                     },
                 )
-            async with TVDBClient(
-                api_key="k", pin="p", rate_limit_per_second=0
-            ) as client:
-                src = TVDBShowSource(
-                    config={"options": {"max_series": 2}}
-                )
+            async with TVDBClient(api_key="k", pin="p", rate_limit_per_second=0) as client:
+                src = TVDBShowSource(config={"options": {"max_series": 2}})
                 src._client = client
                 contents = await src.fetch()
             # 2 条
@@ -925,11 +817,7 @@ class TestCliIntegration:
         from cineradar.cli import main
 
         runner = CliRunner()
-        env = {
-            k: v
-            for k, v in os.environ.items()
-            if k not in ("TVDB_API_KEY", "TVDB_PIN")
-        }
+        env = {k: v for k, v in os.environ.items() if k not in ("TVDB_API_KEY", "TVDB_PIN")}
         with patch.dict(os.environ, env, clear=True):
             result = runner.invoke(main, ["run-once", "--source", "tvdb"])
         # 缺配置 → exit 2(CLI 把 SourceError 视为配置错误)

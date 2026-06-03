@@ -50,7 +50,8 @@ sources:
     options:
       status: RELEASING
   trakt:
-    enabled: true
+    enabled: false                       # raw intent — 默认不要让无 key 环境报 exit 2
+    enabled_mode: auto                   # auto/always/never:auto = 运行时检查凭据再决定
     type: movie
     schedule: "0 11 * * *"
     client_id_env: TRAKT_CLIENT_ID
@@ -60,6 +61,7 @@ sources:
       sections: [trending, popular]   # 可加 anticipated
   rss:
     enabled: false
+    enabled_mode: auto                   # auto = 填了 feeds 才视为可跑
     type: movie
     schedule: "0 */4 * * *"       # 每 4 小时
     options:

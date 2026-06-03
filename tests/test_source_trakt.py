@@ -152,9 +152,7 @@ class TestClientConstruction:
             TraktClient(client_id="abc", client_secret="")
 
     def test_valid_creds(self) -> None:
-        client = TraktClient(
-            client_id="abc", client_secret="def", rate_limit_per_second=0
-        )
+        client = TraktClient(client_id="abc", client_secret="def", rate_limit_per_second=0)
         # Trakt API version header 应被设置
         assert client._client.headers["trakt-api-version"] == "2"
 
@@ -296,9 +294,7 @@ class TestApiCalls:
             router.post("/oauth/token").mock(
                 return_value=httpx.Response(200, json=SAMPLE_TOKEN_RESPONSE)
             )
-            popular = router.get("/movies/popular").mock(
-                return_value=httpx.Response(200, json=[])
-            )
+            popular = router.get("/movies/popular").mock(return_value=httpx.Response(200, json=[]))
             anticipated = router.get("/movies/anticipated").mock(
                 return_value=httpx.Response(200, json=[])
             )
@@ -326,9 +322,7 @@ class TestRateLimit:
             router.post("/oauth/token").mock(
                 return_value=httpx.Response(200, json=SAMPLE_TOKEN_RESPONSE)
             )
-            router.get("/movies/trending").mock(
-                return_value=httpx.Response(200, json=[])
-            )
+            router.get("/movies/trending").mock(return_value=httpx.Response(200, json=[]))
 
             async with TraktClient(
                 client_id="abc",
@@ -361,9 +355,7 @@ class TestRetry:
                 side_effect=[
                     httpx.Response(503, text="upstream down"),
                     httpx.Response(503, text="still down"),
-                    httpx.Response(
-                        200, json=[_trending_item(trakt_id=1, title="Retry OK")]
-                    ),
+                    httpx.Response(200, json=[_trending_item(trakt_id=1, title="Retry OK")]),
                 ]
             )
             async with TraktClient(
@@ -534,9 +526,7 @@ class TestTraktSource:
                 rate_limit_per_second=0,
                 token_cache_path=tmp_path / "trakt_dedup.json",
             ) as client:
-                src = TraktSource(
-                    config={"options": {"sections": ["trending", "popular"]}}
-                )
+                src = TraktSource(config={"options": {"sections": ["trending", "popular"]}})
                 src._client = client
                 contents = await src.fetch()
 
@@ -563,9 +553,7 @@ class TestTraktSource:
                 max_retries=2,
                 token_cache_path=tmp_path / "trakt_fail.json",
             ) as client:
-                src = TraktSource(
-                    config={"options": {"sections": ["trending"]}}
-                )
+                src = TraktSource(config={"options": {"sections": ["trending"]}})
                 src._client = client
                 with pytest.raises(SourceError, match="重试 2 次后仍失败"):
                     await src.fetch()
@@ -580,9 +568,7 @@ class TestTraktSource:
                     200, json=[_trending_item(trakt_id=99, title="Trending Only")]
                 )
             )
-            popular = router.get("/movies/popular").mock(
-                return_value=httpx.Response(200, json=[])
-            )
+            popular = router.get("/movies/popular").mock(return_value=httpx.Response(200, json=[]))
 
             async with TraktClient(
                 client_id="abc",
@@ -590,9 +576,7 @@ class TestTraktSource:
                 rate_limit_per_second=0,
                 token_cache_path=tmp_path / "trakt_sec.json",
             ) as client:
-                src = TraktSource(
-                    config={"options": {"sections": ["trending"]}}
-                )
+                src = TraktSource(config={"options": {"sections": ["trending"]}})
                 src._client = client
                 contents = await src.fetch()
 
@@ -621,12 +605,14 @@ class TestCliIntegration:
         }
         with patch.dict(os.environ, env, clear=True):
             result = runner.invoke(main, ["run-once", "--source", "trakt"])
-        # 真实模式无 key:CLI 在 _build_real_source 抛 SourceError → 退出码 2
-        # (跟 TMDB / TVDB 行为一致:缺凭据 = 退出码 2 = 配置缺失)
-        assert result.exit_code == 2
+        # P1#6:enabled_mode=auto + 无 key → 跳过 + WARN,exit 0(替代旧的
+        # "exit 2" 行为,这是 v0.2.0 已知痛点)。用户在 .env 配 TRAKT_*
+        # 凭据后再次运行 → 真正 fetch(exit 0/1 由 fetch 阶段决定)。
+        assert result.exit_code == 0, result.output
         combined = (result.output or "") + (result.stderr or "")
         assert "Traceback" not in combined
-        assert "Trakt" in combined
+        assert "enabled_mode" in combined
+        assert "TRAKT_CLIENT_ID" in combined or "TRAKT_CLIENT_SECRET" in combined
 
     def test_run_once_trakt_with_mock_data_succeeds(self, tmp_path) -> None:
         from click.testing import CliRunner
@@ -682,8 +668,6 @@ class TestTraktFixtureSource:
         assert all(c.type == "movie" for c in contents)
 
     async def test_missing_file_raises(self) -> None:
-        src = TraktFixtureSource(
-            config={"fixture_path": "/nonexistent/path.json"}
-        )
+        src = TraktFixtureSource(config={"fixture_path": "/nonexistent/path.json"})
         with pytest.raises(FileNotFoundError, match="Trakt fixture"):
             await src.fetch()

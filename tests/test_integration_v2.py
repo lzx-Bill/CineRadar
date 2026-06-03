@@ -255,9 +255,7 @@ class TestMultiSourceMultiNotifier:
 
         # ---- content 表:7 + 3 + 3 = 13 unique rows ----
         async with v2_session_factory() as session:
-            total = (
-                await session.execute(select(func.count()).select_from(Content))
-            ).scalar_one()
+            total = (await session.execute(select(func.count()).select_from(Content))).scalar_one()
             assert total == 13
 
         # ---- content_notified 表:4 content × 2 notifier = 8 success rows ----
@@ -578,9 +576,7 @@ class TestTraktPlaceholder:
         """Trakt + 真实 source 一起跑,Trakt 凭据缺失被 pipeline 隔离,其他 source 正常。"""
         trakt = TraktSource()  # 无 API key → 抛 SourceError
         notifier = _SilentV2()
-        pipeline = ContentPipeline(
-            **v2_pipeline_factory([trakt, tvdb_fixture], [notifier])
-        )
+        pipeline = ContentPipeline(**v2_pipeline_factory([trakt, tvdb_fixture], [notifier]))
         result = await pipeline.run()
         # TVDB fetched=3,Trakt 被隔离(进 errors)
         assert result.fetched == 3
@@ -692,14 +688,17 @@ class TestCLIIntegration:
     def test_run_once_source_all_mock_console_succeeds(
         self, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """``--source all --notifier console --mock-data`` 完整跑通。"""
+        """``--source all --notifier console --mock-data`` 完整跑通。
+
+        P1#6 之后:default.yaml 的 ``trakt.enabled=false`` / ``rss.enabled=false``
+        让 ``--source all`` 默认不展开 trakt / rss(避免无 key 时报 exit 2 的痛点);
+        真正跑的还是 tmdb / tvdb / anilist 三个 fixture。
+        """
         # 临时切到项目根目录 + 用临时 DB 避免污染
         monkeypatch.chdir("E:/AI/CineRadar")
         # 用临时 DB URL,让 .env / 既有 config 不会写入项目目录的 data/cineradar.db
         db_path = tmp_path / "cli_test.db"
-        monkeypatch.setenv(
-            "DATABASE_URL", f"sqlite+aiosqlite:///{db_path.as_posix()}"
-        )
+        monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db_path.as_posix()}")
 
         runner = CliRunner()
         result = runner.invoke(
@@ -716,8 +715,7 @@ class TestCLIIntegration:
 
         # exit 0 表示全部成功
         assert result.exit_code == 0, (
-            f"CLI 退出码 {result.exit_code},输出:\n{result.output}\n"
-            f"stderr: {result.exception}"
+            f"CLI 退出码 {result.exit_code},输出:\n{result.output}\nstderr: {result.exception}"
         )
         # 输出应包含 per-source breakdown
         assert "Pipeline result:" in result.output
@@ -725,8 +723,10 @@ class TestCLIIntegration:
         assert "tmdb_fixture" in result.output
         assert "tvdb_fixture" in result.output
         assert "anilist_fixture" in result.output
-        # 跳过的 trakt
-        assert "trakt" in result.output
+        # P1#6 后:trakt.enabled=false (default) → --source all 不展开 trakt,
+        # 所以输出里**不**该有 trakt fixture(无 key 时自动跳过,WARN 也没了)
+        assert "trakt_fixture" not in result.output
+        assert "rss_fixture" not in result.output
 
     def test_run_once_explicit_multi_source(
         self, tmp_path: Any, monkeypatch: pytest.MonkeyPatch
@@ -734,9 +734,7 @@ class TestCLIIntegration:
         """``--source tmdb --source tvdb --source anilist``(显式多源)也行。"""
         monkeypatch.chdir("E:/AI/CineRadar")
         db_path = tmp_path / "cli_explicit.db"
-        monkeypatch.setenv(
-            "DATABASE_URL", f"sqlite+aiosqlite:///{db_path.as_posix()}"
-        )
+        monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db_path.as_posix()}")
 
         runner = CliRunner()
         result = runner.invoke(
@@ -850,9 +848,7 @@ class TestFixtureFiles:
         assert len(us_series) >= 1
         # 至少 1 条非 US/GB(用于被 region 规则过滤)
         non_us_gb = [
-            s
-            for s in data["series"]
-            if s.get("origin_country") not in (["US"], ["GB"], None)
+            s for s in data["series"] if s.get("origin_country") not in (["US"], ["GB"], None)
         ]
         assert len(non_us_gb) >= 1
 
@@ -865,16 +861,12 @@ class TestFixtureFiles:
         assert len(data["media"]) <= 5
         # 至少 1 条 2024+(用于通过 year_min=2024 规则)
         year_2024_plus = [
-            m
-            for m in data["media"]
-            if (m.get("startDate") or {}).get("year", 0) >= 2024
+            m for m in data["media"] if (m.get("startDate") or {}).get("year", 0) >= 2024
         ]
         assert len(year_2024_plus) >= 1
         # 至少 1 条 < 2024(用于被 year_min 过滤)
         year_below_2024 = [
-            m
-            for m in data["media"]
-            if (m.get("startDate") or {}).get("year", 9999) < 2024
+            m for m in data["media"] if (m.get("startDate") or {}).get("year", 9999) < 2024
         ]
         assert len(year_below_2024) >= 1
 

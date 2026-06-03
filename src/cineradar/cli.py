@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import sys
 from typing import Any
 
@@ -94,12 +95,92 @@ def _expand_source_all(enabled_sources: dict[str, Any]) -> list[str]:
     """``--source all`` → 解析为 ``config.sources`` 里所有 ``enabled=True`` 的源。
 
     返回的列表里可能含 "trakt" — 但 trakt 在 mock 模式下会被 drop。
+
+    Note:
+        这里直接用 ``entry.enabled`` 的 raw 值;``enabled_mode`` 的
+        解析在 ``_resolve_enabled_mode`` 里做,显式 ``--source <name>``
+        和 ``--source all`` 都会过那道闸门。
     """
     names: list[str] = []
     for name, entry in enabled_sources.items():
         if getattr(entry, "enabled", False):
             names.append(name)
     return names
+
+
+# ---- enabled_mode 解析 ----
+# 一个 source 在 ``enabled_mode="auto"`` 模式下被视为"可跑"需要满足的
+# 凭据条件。这里只覆盖**本任务范围**的 Trakt;其它 source
+# (TMDB / TVDB / AniList) 走 :func:`_is_source_operational` 的兜底分支,
+# 用 ``source.enabled`` 的 raw 值,不破坏现有行为。
+#
+# 设计取舍:RSS 不在"必需 env 变量"清单里。理由:
+#   - RSS 不需要 API key;``feeds`` 字段即使为空,fetch 也会安静返回空
+#     (不是错误)。在 ``auto`` 模式下不应挡 RSS。
+#   - mock 模式下显式 ``--source rss --mock-data`` 走 fixture,跟
+#     ``feeds`` 无关 — 不挡才能保持现有 demo 体验。
+_REQUIRED_ENV_FOR_SOURCE: dict[str, tuple[str, ...]] = {
+    "trakt": ("TRAKT_CLIENT_ID", "TRAKT_CLIENT_SECRET"),
+}
+
+
+def _is_source_operational(name: str, entry: Any) -> bool:
+    """``enabled_mode="auto"`` 时,判断 source 在当前环境下能否真正跑。
+
+    Args:
+        name: source 注册名。
+        entry: ``SourceEntry``(或兼容 dict)。
+
+    Returns:
+        ``True`` 当:
+        - 不在已知清单 → 视为"可跑"(未知 source 不挡),保持向后兼容。
+        - 在 env 清单里 → 所有必需环境变量都非空。
+    """
+    return all(os.environ.get(env_name) for env_name in _REQUIRED_ENV_FOR_SOURCE.get(name, ()))
+
+
+def _resolve_enabled_mode(name: str, entry: Any) -> tuple[bool, str | None]:
+    """把 ``entry.enabled`` + ``entry.enabled_mode`` + 凭据状态合成为**有效**的 enabled。
+
+    Returns:
+        ``(effective_enabled, skip_reason)``:
+        - ``effective_enabled=True`` → 该 source 应该跑。
+        - ``effective_enabled=False`` + ``skip_reason`` 非空 → 应该跳过并告警。
+        - ``effective_enabled=False`` + ``skip_reason`` 为空 → 用户主动关的,正常跳过。
+
+    三种模式:
+        - ``"auto"``:有凭据 / 配置 → effective = True;否则 False + 提示
+          "缺 TRAKT_CLIENT_ID 等"。
+        - ``"always"``:强制 True(用户自负责无 key 时可能 exit 2)。
+        - ``"never"``:强制 False。
+
+    关于 ``enabled=False``(raw 字段):
+        - 对 ``--source all`` 路径,我们**先**用 ``enabled=True`` 当门(
+          跟旧行为一致),才进入 enabled_mode 解析。
+        - 对显式 ``--source <name>`` 路径,``enabled=False`` 被 CLI 显式
+          override,**不影响** enabled_mode 解析 — 这样 ``--source rss
+          --mock-data`` 等 demo 用法不会被挡。
+    """
+    mode = getattr(entry, "enabled_mode", "auto")
+
+    if mode == "never":
+        return False, None
+    if mode == "always":
+        # 强制启用;不进行凭据检查(用户显式负责)
+        return True, None
+    # mode == "auto"
+    if _is_source_operational(name, entry):
+        return True, None
+    # 不在 known 清单的 source 已在 _is_source_operational 返回 True,这里只在已知 source 上命中
+    if name in _REQUIRED_ENV_FOR_SOURCE:
+        missing = [v for v in _REQUIRED_ENV_FOR_SOURCE[name] if not os.environ.get(v)]
+        reason = (
+            f"sources.{name} 缺少必需环境变量: {', '.join(missing)}。"
+            f"设置后重试,或把 enabled_mode 改成 'never'。"
+        )
+    else:
+        reason = f"sources.{name} 在 auto 模式下不可用(凭据/配置不完整)。"
+    return False, reason
 
 
 def _build_real_source(name: str, *, region: str | None, language: str, days_back: int) -> Any:
@@ -240,18 +321,34 @@ def run_once_cmd(
     cfg = load_config()
     configure_logging(level=cfg.app.log_level, fmt=cfg.app.log_format)
 
-    # --source all 展开
+    # --source all 展开 + enabled_mode 解析 + 跳过无 key 的 source(warn)
+    skipped_no_key: list[str] = []
+    resolved_source_names: list[str] = []
     if list(source_names) == ["all"]:
-        expanded = _expand_source_all(cfg.sources)
-        if not expanded:
+        for sname in _expand_source_all(cfg.sources):
+            entry = cfg.sources.get(sname)
+            if entry is None:
+                continue
+            eff, reason = _resolve_enabled_mode(sname, entry)
+            if eff:
+                resolved_source_names.append(sname)
+            elif reason:
+                click.echo(
+                    f"[WARN] --source {sname!r} 在 enabled_mode=auto 下不可用:{reason}",
+                    err=True,
+                )
+                skipped_no_key.append(sname)
+            # eff=False 且 reason=None:用户主动 enabled=false,静默跳过
+        if not resolved_source_names:
             click.echo(
-                "[ERROR] --source all 但 config.sources 里没有 enabled=True 的源。\n"
-                "  提示:在 config/default.yaml 或 config/local.yaml 把对应源 enabled: true。",
+                "[ERROR] --source all 但没有可用的 source(全部都被 enabled_mode 跳过或 enabled=false)。\n"
+                "  提示:在 config/local.yaml 把对应源 enabled_mode 改成 'always' 或 'never',"
+                "或填好对应凭据 / feeds。",
                 err=True,
             )
             sys.exit(2)
             return
-        source_names = tuple(expanded)
+        source_names = tuple(resolved_source_names)
         click.echo(f"[INFO] --source all 展开为: {list(source_names)}", err=True)
     elif "all" in source_names:
         click.echo(
@@ -260,6 +357,25 @@ def run_once_cmd(
         )
         sys.exit(2)
         return
+    else:
+        # 显式 --source <name>:在 **real 模式** 走 enabled_mode 解析(避免
+        # Trakt 无 key 时直接 _build_real_source 抛 SourceError 让用户一脸懵);
+        # **mock 模式** 跳过这层 — fixture 数据始终可用,不应该被 key 检测挡掉
+        # (保留 ``--source trakt --mock-data`` / ``--source rss --mock-data``
+        #  现有 demo 体验)。
+        if not mock_data:
+            for sname in source_names:
+                entry = cfg.sources.get(sname)
+                if entry is None:
+                    # 不知道该 source 的 config(走注册表 / fixture 模式常见)— 不挡
+                    continue
+                eff, reason = _resolve_enabled_mode(sname, entry)
+                if not eff and reason:
+                    click.echo(
+                        f"[WARN] --source {sname!r} 在 enabled_mode=auto 下不可用:{reason}",
+                        err=True,
+                    )
+                    skipped_no_key.append(sname)
 
     async def _run() -> None:
         # 1) 数据库引擎
@@ -278,6 +394,11 @@ def run_once_cmd(
         sources: list[Any] = []
         skipped: list[str] = []
         for sname in source_names:
+            # 已经在外面判过 enabled_mode=auto 下不可用 → 跳过构造
+            # (注意:不要加到 `skipped` — 那会被 "if not sources" 当作"全 mock 失败"
+            # 误判成 exit 2)
+            if sname in skipped_no_key:
+                continue
             try:
                 if mock_data:
                     if sname in MOCK_SOURCE_MAPPING:
@@ -312,6 +433,18 @@ def run_once_cmd(
             sources.append(src)
 
         if not sources:
+            # 全部被跳过:区分两种场景
+            # 1. 全是 enabled_mode=auto 因缺凭据 / 配置跳过 → 优雅退出 0
+            #    (用户已收 WARN,没有任何"异常"发生)
+            # 2. 其它(mock 模式无 fixture / 解析失败)→ 仍按旧行为 exit 2
+            if skipped_no_key and not skipped:
+                click.echo(
+                    f"\n[INFO] 全部 {len(skipped_no_key)} 个 source 因 enabled_mode=auto "
+                    f"且缺凭据 / 配置被跳过,无 pipeline 跑:{skipped_no_key}",
+                    err=True,
+                )
+                sys.exit(0)
+                return
             click.echo(
                 "[ERROR] 没有可用的 source 跑 pipeline(全部都被 mock 跳过或解析失败)。",
                 err=True,
@@ -422,7 +555,12 @@ def run_once_cmd(
         click.echo(result.to_table())
         if skipped:
             click.echo(
-                f"\n[INFO] mock 模式下跳过了 {len(skipped)} 个无 fixture 的 source: {skipped}",
+                f"\n[INFO] run-once 跳过了 {len(skipped)} 个 source: {skipped}",
+                err=True,
+            )
+        if skipped_no_key:
+            click.echo(
+                f"\n[INFO] {len(skipped_no_key)} 个 source 因 enabled_mode=auto 且缺凭据 / 配置被跳过:{skipped_no_key}",
                 err=True,
             )
         # 7) 退出码:全部成功 → 0;任一失败 → 1
@@ -500,6 +638,16 @@ def test_notify_cmd(notifier: str) -> None:
 
 # 延迟 import,避免循环依赖
 from pathlib import Path  # noqa: E402  放在文件末尾避免无谓的顶部 import
+
+__all__ = [
+    "main",
+    "_expand_source_all",
+    "_is_source_operational",
+    "_resolve_enabled_mode",
+    "_build_real_source",
+    "_build_mock_source",
+]
+
 
 if __name__ == "__main__":
     main()

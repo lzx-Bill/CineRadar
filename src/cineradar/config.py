@@ -46,7 +46,25 @@ class DatabaseConfig(BaseModel):
 
 
 class SourceEntry(BaseModel):
+    """单个数据源的配置项。
+
+    ``enabled`` 是用户"原始意图"(local.yaml 里显式写 true / false);
+    ``enabled_mode`` 决定 CLI 运行时怎么从 ``enabled`` + 凭据状态算出**有效**的
+    启用态。三个值:
+
+    - ``"auto"``  (默认):自动检测 — 有凭据 / 配置就 enabled=true,没有就
+      enabled=false 并在 run-once 里跳过 + WARN。这样 ``--source all``
+      在没配 API key 的环境里不会因为 Trakt 缺凭据报 exit 2。
+    - ``"always"``:强制 enabled=true,即使没凭据也照常构造(可能
+      ``exit 2``,用户自负责)。
+    - ``"never"``:强制 enabled=false,即便用户显式 ``enabled: true`` 也不跑。
+
+    设计目的:把"用户期望"和"运行环境能不能跑"分开。凭据是否齐备由
+    ``cineradar.cli._resolve_enabled_mode`` 在运行时检查。
+    """
+
     enabled: bool = False
+    enabled_mode: Literal["auto", "always", "never"] = "auto"
     type: Literal["movie", "tv", "anime"] = "movie"
     schedule: str = "0 8 * * *"
     options: dict[str, Any] = Field(default_factory=dict)
@@ -90,7 +108,12 @@ class CineRadarConfig(BaseModel):
 
 
 class EnvSettings(BaseSettings):
-    """从环境变量 / .env 提取的设置。"""
+    """从环境变量 / .env 提取的设置。
+
+    设计要点:用 ``None`` 作为 pydantic 的"未设置"标记,这样
+    :func:`load_config` 可以区分"环境变量显式覆盖"和"环境变量没设,
+    沿用 YAML 里的值"。具体做法见 :func:`load_config`。
+    """
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -98,10 +121,12 @@ class EnvSettings(BaseSettings):
         extra="ignore",
     )
 
-    log_level: str = "INFO"
-    log_format: str = "console"
-    database_url: str = "sqlite+aiosqlite:///./data/cineradar.db"
-    timezone: str = "Asia/Shanghai"
+    # 注意:这些字段用 ``None`` 作为 default — 区分"环境没设"和"环境设了
+    # 空字符串"。load_config 用 model_fields_set 判断是否被环境显式设置。
+    log_level: str | None = None
+    log_format: str | None = None
+    database_url: str | None = None
+    timezone: str | None = None
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -115,7 +140,12 @@ def _load_yaml(path: Path) -> dict[str, Any]:
 def load_config(config_dir: Path | None = None) -> CineRadarConfig:
     """加载并合并配置。
 
-    加载顺序:default.yaml -> local.yaml(可选,覆盖)-> 环境变量(覆盖单值)。
+    加载顺序:default.yaml → local.yaml(可选,覆盖)→ 环境变量(覆盖单值)。
+
+    环境变量是**最终胜出者**:只要在环境里显式设了 ``DATABASE_URL`` /
+    ``LOG_LEVEL`` 等,就会覆盖 YAML 里的值(关键修复 — 旧版用
+    ``setdefault`` 不会覆盖,导致 ``DATABASE_URL`` 永远用
+    ``default.yaml`` 的值,测试无法用临时 DB)。
     """
     cfg_dir = config_dir or _find_config_dir()
 
@@ -123,16 +153,27 @@ def load_config(config_dir: Path | None = None) -> CineRadarConfig:
     local = _load_yaml(cfg_dir / "local.yaml")
     merged: dict[str, Any] = {**base, **local}
 
-    # 环境变量单值覆盖
+    # 环境变量单值覆盖(只要 env 里显式设了就覆盖 YAML)
     env = EnvSettings()
     if "app" not in merged:
         merged["app"] = {}
-    merged["app"].setdefault("log_level", env.log_level)
-    merged["app"].setdefault("log_format", env.log_format)
-    merged["app"].setdefault("timezone", env.timezone)
     if "database" not in merged:
         merged["database"] = {}
-    merged["database"].setdefault("url", env.database_url)
+
+    # 用 model_fields_set 判断"环境显式设置了该字段" — 比 sentinel default 干净
+    # 排除空字符串(``DATABASE_URL=`` 在 shell 里常见,不应覆盖)
+    env_overrides = env.model_dump(exclude_unset=True)
+    if "log_level" in env_overrides and env_overrides["log_level"]:
+        merged["app"]["log_level"] = env_overrides["log_level"]
+    if "log_format" in env_overrides and env_overrides["log_format"]:
+        merged["app"]["log_format"] = env_overrides["log_format"]
+    if "timezone" in env_overrides and env_overrides["timezone"]:
+        merged["app"]["timezone"] = env_overrides["timezone"]
+    if "database_url" in env_overrides and env_overrides["database_url"]:
+        merged["database"]["url"] = env_overrides["database_url"]
+
+    # database.url 必须有值(其它字段走 model default)
+    merged["database"].setdefault("url", "sqlite+aiosqlite:///./data/cineradar.db")
 
     return CineRadarConfig.model_validate(merged)
 

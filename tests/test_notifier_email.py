@@ -168,9 +168,7 @@ class TestConfigResolution:
         with pytest.raises(NotifierError, match="SMTP_TO"):
             EmailNotifier()
 
-    def test_explicit_config_overrides_env(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_explicit_config_overrides_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("SMTP_HOST", "env-host")
         monkeypatch.setenv("SMTP_FROM", "env@y.com")
         monkeypatch.setenv("SMTP_TO", "env@a.com")
@@ -194,9 +192,7 @@ class TestConfigResolution:
         assert n.use_tls is True
         assert n.start_tls is False
 
-    def test_explicit_config_partial_override(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    def test_explicit_config_partial_override(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """显式 config 只覆盖部分字段时,缺失字段回落 env。"""
         monkeypatch.setenv("SMTP_HOST", "env-host")
         monkeypatch.setenv("SMTP_FROM", "env@y.com")
@@ -584,12 +580,8 @@ class TestMessageBuild:
         msg = notifier._build_message(sample_content)
         parts = list(msg.walk())
         # text/html 应该是最后一个(客户端优先用)
-        plain_idx = next(
-            i for i, p in enumerate(parts) if p.get_content_type() == "text/plain"
-        )
-        html_idx = next(
-            i for i, p in enumerate(parts) if p.get_content_type() == "text/html"
-        )
+        plain_idx = next(i for i, p in enumerate(parts) if p.get_content_type() == "text/plain")
+        html_idx = next(i for i, p in enumerate(parts) if p.get_content_type() == "text/html")
         assert plain_idx < html_idx
 
     def test_test_message(self, notifier: EmailNotifier) -> None:
@@ -651,15 +643,11 @@ class TestSend:
         assert n.start_tls is False
 
         smtp_instance = MagicMock()
-        smtp_instance.send_message = AsyncMock(
-            return_value=({"a@b.com": MagicMock()}, "ok")
-        )
+        smtp_instance.send_message = AsyncMock(return_value=({"a@b.com": MagicMock()}, "ok"))
         smtp_instance.__aenter__ = AsyncMock(return_value=smtp_instance)
         smtp_instance.__aexit__ = AsyncMock(return_value=None)
 
-        with patch.object(
-            email_mod.aiosmtplib, "SMTP", return_value=smtp_instance
-        ) as smtp_cls:
+        with patch.object(email_mod.aiosmtplib, "SMTP", return_value=smtp_instance) as smtp_cls:
             ok = await n.send(sample_content)
             assert ok is True
             kwargs = smtp_cls.call_args.kwargs
@@ -742,9 +730,7 @@ class TestSend:
             attempt_count += 1
             # 535 = Authentication credentials invalid
             # ⚠️ 必须是 positional args(code, message, /),keyword 会 TypeError
-            raise aiosmtplib.SMTPResponseException(
-                535, b"Authentication credentials invalid"
-            )
+            raise aiosmtplib.SMTPResponseException(535, b"Authentication credentials invalid")
 
         smtp_instance = MagicMock()
         smtp_instance.send_message = auth_fail
@@ -859,9 +845,7 @@ class TestSend:
             nonlocal attempt_count
             attempt_count += 1
             # SMTPRecipientRefused 是 SMTPResponseException 的子类
-            raise aiosmtplib.SMTPRecipientRefused(
-                "user@example.com", 550, b"5.1.1 User unknown"
-            )
+            raise aiosmtplib.SMTPRecipientRefused("user@example.com", 550, b"5.1.1 User unknown")
 
         smtp_instance = MagicMock()
         smtp_instance.send_message = refused_send
@@ -1006,9 +990,7 @@ class TestTestSend:
     @pytest.mark.asyncio
     async def test_test_send_failure(self, notifier: EmailNotifier) -> None:
         smtp_instance = MagicMock()
-        smtp_instance.send_message = AsyncMock(
-            side_effect=ConnectionError("refused")
-        )
+        smtp_instance.send_message = AsyncMock(side_effect=ConnectionError("refused"))
         smtp_instance.__aenter__ = AsyncMock(return_value=smtp_instance)
         smtp_instance.__aexit__ = AsyncMock(return_value=None)
 
@@ -1059,9 +1041,7 @@ class TestLifecycle:
 
 
 class TestEdgeCases:
-    def test_overview_with_html_in_subject(
-        self, notifier: EmailNotifier
-    ) -> None:
+    def test_overview_with_html_in_subject(self, notifier: EmailNotifier) -> None:
         """Subject 中的特殊字符不需要 HTML 转义(因为是 header)。"""
         c = Content(
             id=1,
@@ -1110,9 +1090,7 @@ class TestEdgeCases:
 
 
 class TestRawMessage:
-    def test_raw_bytes_roundtrip(
-        self, notifier: EmailNotifier, sample_content: Content
-    ) -> None:
+    def test_raw_bytes_roundtrip(self, notifier: EmailNotifier, sample_content: Content) -> None:
         """构造的 EmailMessage 序列化后能被 email parser 正确解析。"""
         from email.header import decode_header
 

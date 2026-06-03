@@ -62,12 +62,8 @@ class TestToContent:
         assert c.year == 2010
         assert c.release_date == "2010-07-15"
         assert c.overview is not None and "thief" in c.overview
-        assert c.poster_url == (
-            f"{IMAGE_BASE_URL}/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg"
-        )
-        assert c.backdrop_url == (
-            f"{IMAGE_BASE_URL}/s3TBrRGB1iav7gFOCNx3H31MoES.jpg"
-        )
+        assert c.poster_url == (f"{IMAGE_BASE_URL}/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg")
+        assert c.backdrop_url == (f"{IMAGE_BASE_URL}/s3TBrRGB1iav7gFOCNx3H31MoES.jpg")
         assert c.vote_average == 8.4
         assert c.genres == [28, 12, 878]
         # 原始 JSON 完整保留
@@ -100,9 +96,7 @@ class TestToContent:
         assert c.backdrop_url is None
 
     def test_poster_path_without_leading_slash(self) -> None:
-        c = _to_content(
-            {"id": 11, "title": "x", "poster_path": "abc.jpg"}
-        )
+        c = _to_content({"id": 11, "title": "x", "poster_path": "abc.jpg"})
         assert c.poster_url == f"{IMAGE_BASE_URL}/abc.jpg"
 
     def test_missing_id_raises(self) -> None:
@@ -128,12 +122,8 @@ class TestClientConstruction:
         assert "Authorization" not in client._client.headers
 
     def test_bearer_takes_precedence(self) -> None:
-        client = TMDBClient(
-            api_key="k", bearer_token="t", rate_limit_per_second=0
-        )
-        assert (
-            client._client.headers["Authorization"] == "Bearer t"
-        )
+        client = TMDBClient(api_key="k", bearer_token="t", rate_limit_per_second=0)
+        assert client._client.headers["Authorization"] == "Bearer t"
 
 
 # =====================
@@ -143,12 +133,8 @@ class TestClientConstruction:
 class TestApiCalls:
     async def test_v3_api_key_passed_as_query_param(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.get("/movie/popular").respond(
-                200, json={"results": []}
-            )
-            async with TMDBClient(
-                api_key="k", rate_limit_per_second=0
-            ) as client:
+            route = router.get("/movie/popular").respond(200, json={"results": []})
+            async with TMDBClient(api_key="k", rate_limit_per_second=0) as client:
                 await client.get_popular()
             assert route.called
             req = route.calls[0].request
@@ -157,12 +143,8 @@ class TestApiCalls:
 
     async def test_v4_bearer_sets_authorization_header(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.get("/movie/popular").respond(
-                200, json={"results": []}
-            )
-            async with TMDBClient(
-                bearer_token="my-v4-token", rate_limit_per_second=0
-            ) as client:
+            route = router.get("/movie/popular").respond(200, json={"results": []})
+            async with TMDBClient(bearer_token="my-v4-token", rate_limit_per_second=0) as client:
                 await client.get_popular()
             req = route.calls[0].request
             assert req.headers["Authorization"] == "Bearer my-v4-token"
@@ -171,12 +153,8 @@ class TestApiCalls:
 
     async def test_upcoming_uses_region_and_language(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.get("/movie/upcoming").respond(
-                200, json={"results": []}
-            )
-            async with TMDBClient(
-                api_key="k", rate_limit_per_second=0
-            ) as client:
+            route = router.get("/movie/upcoming").respond(200, json={"results": []})
+            async with TMDBClient(api_key="k", rate_limit_per_second=0) as client:
                 await client.get_upcoming(region="JP", language="ja-JP")
             req = route.calls[0].request
             assert req.url.params["region"] == "JP"
@@ -185,12 +163,8 @@ class TestApiCalls:
 
     async def test_trending_uses_correct_path(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.get("/trending/movie/week").respond(
-                200, json={"results": []}
-            )
-            async with TMDBClient(
-                api_key="k", rate_limit_per_second=0
-            ) as client:
+            route = router.get("/trending/movie/week").respond(200, json={"results": []})
+            async with TMDBClient(api_key="k", rate_limit_per_second=0) as client:
                 await client.get_trending()
             assert route.called
 
@@ -205,9 +179,7 @@ class TestRateLimit:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
             router.get("/movie/popular").respond(200, json={"results": []})
 
-            async with TMDBClient(
-                api_key="k", rate_limit_per_second=4
-            ) as client:
+            async with TMDBClient(api_key="k", rate_limit_per_second=4) as client:
                 start = time.monotonic()
                 tasks = [client.get_popular() for _ in range(8)]
                 await asyncio.gather(*tasks)
@@ -244,9 +216,7 @@ class TestRetry:
 
     async def test_5xx_exhausted_raises_source_error(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.get("/movie/popular").mock(
-                side_effect=[httpx.Response(500)] * 5
-            )
+            route = router.get("/movie/popular").mock(side_effect=[httpx.Response(500)] * 5)
             async with TMDBClient(
                 api_key="k",
                 rate_limit_per_second=0,
@@ -258,12 +228,8 @@ class TestRetry:
 
     async def test_4xx_no_retry(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.get("/movie/popular").respond(
-                401, text="unauthorized"
-            )
-            async with TMDBClient(
-                api_key="bad", rate_limit_per_second=0, max_retries=3
-            ) as client:
+            route = router.get("/movie/popular").respond(401, text="unauthorized")
+            async with TMDBClient(api_key="bad", rate_limit_per_second=0, max_retries=3) as client:
                 with pytest.raises(SourceError, match="401"):
                     await client.get_popular()
             # 4xx 不应触发重试
@@ -302,9 +268,7 @@ class TestRegistry:
 class TestTMDBMovieSource:
     async def test_from_env_missing_key(self) -> None:
         env = {
-            k: v
-            for k, v in os.environ.items()
-            if k not in ("TMDB_API_KEY", "TMDB_BEARER_TOKEN")
+            k: v for k, v in os.environ.items() if k not in ("TMDB_API_KEY", "TMDB_BEARER_TOKEN")
         }
         with patch.dict(os.environ, env, clear=True):
             with pytest.raises(SourceError, match="TMDB 凭据"):
@@ -312,19 +276,14 @@ class TestTMDBMovieSource:
 
     async def test_from_env_with_bearer(self) -> None:
         env = {
-            k: v
-            for k, v in os.environ.items()
-            if k not in ("TMDB_API_KEY", "TMDB_BEARER_TOKEN")
+            k: v for k, v in os.environ.items() if k not in ("TMDB_API_KEY", "TMDB_BEARER_TOKEN")
         }
         env["TMDB_BEARER_TOKEN"] = "test-bearer"
         with patch.dict(os.environ, env, clear=True):
             src = TMDBMovieSource.from_env(region="CN", language="zh-CN")
             try:
                 assert src._client is not None
-                assert (
-                    src._client._client.headers["Authorization"]
-                    == "Bearer test-bearer"
-                )
+                assert src._client._client.headers["Authorization"] == "Bearer test-bearer"
                 assert src._options["region"] == "CN"
                 assert src._options["language"] == "zh-CN"
             finally:
@@ -361,16 +320,10 @@ class TestTMDBMovieSource:
                     ]
                 },
             )
-            router.get("/movie/popular").respond(
-                200, json={"results": []}
-            )
-            router.get("/trending/movie/week").respond(
-                200, json={"results": []}
-            )
+            router.get("/movie/popular").respond(200, json={"results": []})
+            router.get("/trending/movie/week").respond(200, json={"results": []})
 
-            async with TMDBClient(
-                api_key="k", rate_limit_per_second=0
-            ) as client:
+            async with TMDBClient(api_key="k", rate_limit_per_second=0) as client:
                 src = TMDBMovieSource(config={"options": {}})
                 src._client = client
                 contents = await src.fetch()
@@ -384,18 +337,10 @@ class TestTMDBMovieSource:
 
     async def test_fetch_failure_propagates(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            router.get("/movie/upcoming").respond(
-                500, text="upstream down"
-            )
-            router.get("/movie/now_playing").respond(
-                200, json={"results": []}
-            )
-            router.get("/movie/popular").respond(
-                200, json={"results": []}
-            )
-            router.get("/trending/movie/week").respond(
-                200, json={"results": []}
-            )
+            router.get("/movie/upcoming").respond(500, text="upstream down")
+            router.get("/movie/now_playing").respond(200, json={"results": []})
+            router.get("/movie/popular").respond(200, json={"results": []})
+            router.get("/trending/movie/week").respond(200, json={"results": []})
 
             async with TMDBClient(
                 api_key="k",
@@ -409,30 +354,18 @@ class TestTMDBMovieSource:
 
     async def test_fetch_only_requested_sections(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route_up = router.get("/movie/upcoming").respond(
-                200, json={"results": []}
-            )
-            route_np = router.get("/movie/now_playing").respond(
-                200, json={"results": []}
-            )
+            route_up = router.get("/movie/upcoming").respond(200, json={"results": []})
+            route_np = router.get("/movie/now_playing").respond(200, json={"results": []})
             route_pop = router.get("/movie/popular").respond(
                 200,
                 json={
-                    "results": [
-                        {"id": 99, "title": "Popular Only", "release_date": "2025-01-01"}
-                    ]
+                    "results": [{"id": 99, "title": "Popular Only", "release_date": "2025-01-01"}]
                 },
             )
-            route_tr = router.get("/trending/movie/week").respond(
-                200, json={"results": []}
-            )
+            route_tr = router.get("/trending/movie/week").respond(200, json={"results": []})
 
-            async with TMDBClient(
-                api_key="k", rate_limit_per_second=0
-            ) as client:
-                src = TMDBMovieSource(
-                    config={"options": {"sections": ["popular"]}}
-                )
+            async with TMDBClient(api_key="k", rate_limit_per_second=0) as client:
+                src = TMDBMovieSource(config={"options": {"sections": ["popular"]}})
                 src._client = client
                 contents = await src.fetch()
 
@@ -455,14 +388,10 @@ class TestCliIntegration:
 
         runner = CliRunner()
         env = {
-            k: v
-            for k, v in os.environ.items()
-            if k not in ("TMDB_API_KEY", "TMDB_BEARER_TOKEN")
+            k: v for k, v in os.environ.items() if k not in ("TMDB_API_KEY", "TMDB_BEARER_TOKEN")
         }
         with patch.dict(os.environ, env, clear=True):
-            result = runner.invoke(
-                main, ["run-once", "--source", "tmdb"]
-            )
+            result = runner.invoke(main, ["run-once", "--source", "tmdb"])
         # MVP pipeline 集成后,source.fetch 失败被 pipeline 捕获为
         # RunResult.errors,CLI 统一以 exit 1 表示"本轮有失败/错误"
         # (含 source 失败、notifier 失败、upsert 失败等)

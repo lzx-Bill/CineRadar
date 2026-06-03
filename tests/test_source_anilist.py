@@ -75,11 +75,7 @@ SAMPLE_TRENDING: list[dict[str, Any]] = [
         "meanScore": 74,
         "popularity": 12345,
         "genres": ["Action", "Adventure", "Comedy"],
-        "studios": {
-            "nodes": [
-                {"id": 18, "name": "Toei Animation", "isAnimationStudio": True}
-            ]
-        },
+        "studios": {"nodes": [{"id": 18, "name": "Toei Animation", "isAnimationStudio": True}]},
         "siteUrl": "https://anilist.co/anime/21",
     },
     {
@@ -111,11 +107,7 @@ SAMPLE_TRENDING: list[dict[str, Any]] = [
         "meanScore": 86,
         "popularity": 98765,
         "genres": ["Comedy", "Music", "Slice of Life"],
-        "studios": {
-            "nodes": [
-                {"id": 132, "name": "CloverWorks", "isAnimationStudio": True}
-            ]
-        },
+        "studios": {"nodes": [{"id": 132, "name": "CloverWorks", "isAnimationStudio": True}]},
         "siteUrl": "https://anilist.co/anime/113415",
     },
 ]
@@ -150,11 +142,7 @@ SAMPLE_UPCOMING: list[dict[str, Any]] = [
         "meanScore": None,
         "popularity": 54321,
         "genres": ["Adventure", "Drama", "Fantasy"],
-        "studios": {
-            "nodes": [
-                {"id": 43, "name": "Madhouse", "isAnimationStudio": True}
-            ]
-        },
+        "studios": {"nodes": [{"id": 43, "name": "Madhouse", "isAnimationStudio": True}]},
         "siteUrl": "https://anilist.co/anime/170942",
     },
 ]
@@ -189,11 +177,7 @@ SAMPLE_AIRING: list[dict[str, Any]] = [
         "meanScore": 74,
         "popularity": 12345,
         "genres": ["Action", "Adventure", "Comedy"],
-        "studios": {
-            "nodes": [
-                {"id": 18, "name": "Toei Animation", "isAnimationStudio": True}
-            ]
-        },
+        "studios": {"nodes": [{"id": 18, "name": "Toei Animation", "isAnimationStudio": True}]},
         "siteUrl": "https://anilist.co/anime/21",
     },
     {
@@ -225,11 +209,7 @@ SAMPLE_AIRING: list[dict[str, Any]] = [
         "meanScore": 64,
         "popularity": 1111,
         "genres": ["Action"],
-        "studios": {
-            "nodes": [
-                {"id": 1, "name": "Studio X", "isAnimationStudio": True}
-            ]
-        },
+        "studios": {"nodes": [{"id": 1, "name": "Studio X", "isAnimationStudio": True}]},
         "siteUrl": "https://anilist.co/anime/999999",
     },
 ]
@@ -447,9 +427,7 @@ class TestClientConstruction:
 class TestGraphQLCalls:
     async def test_trending_posts_graphql_query(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.post("/").respond(
-                200, json=_make_graphql_response(SAMPLE_TRENDING)
-            )
+            route = router.post("/").respond(200, json=_make_graphql_response(SAMPLE_TRENDING))
             async with AniListClient(rate_limit_per_second=0) as client:
                 results = await client.get_trending(per_page=50, page=1)
             assert route.called
@@ -467,9 +445,7 @@ class TestGraphQLCalls:
 
     async def test_upcoming_uses_not_yet_released(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.post("/").respond(
-                200, json=_make_graphql_response(SAMPLE_UPCOMING)
-            )
+            route = router.post("/").respond(200, json=_make_graphql_response(SAMPLE_UPCOMING))
             async with AniListClient(rate_limit_per_second=0) as client:
                 results = await client.get_upcoming(per_page=50)
             assert "NOT_YET_RELEASED" in route.calls[0].request.content.decode()
@@ -479,9 +455,7 @@ class TestGraphQLCalls:
 
     async def test_season_query(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.post("/").respond(
-                200, json=_make_graphql_response(SAMPLE_TRENDING[:1])
-            )
+            route = router.post("/").respond(200, json=_make_graphql_response(SAMPLE_TRENDING[:1]))
             async with AniListClient(rate_limit_per_second=0) as client:
                 results = await client.get_season(season="WINTER", year=2026, per_page=50)
             assert route.called
@@ -492,9 +466,7 @@ class TestGraphQLCalls:
 
     async def test_airing_schedule_extracts_media(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.post("/").respond(
-                200, json=_make_airing_response(SAMPLE_AIRING)
-            )
+            route = router.post("/").respond(200, json=_make_airing_response(SAMPLE_AIRING))
             async with AniListClient(rate_limit_per_second=0) as client:
                 results = await client.get_airing_schedule(
                     airing_at_greater=1_700_000_000, per_page=50
@@ -512,20 +484,14 @@ class TestGraphQLCalls:
 
     async def test_bearer_token_sent_when_configured(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.post("/").respond(
-                200, json=_make_graphql_response([])
-            )
-            async with AniListClient(
-                token="my-v4-token", rate_limit_per_second=0
-            ) as client:
+            route = router.post("/").respond(200, json=_make_graphql_response([]))
+            async with AniListClient(token="my-v4-token", rate_limit_per_second=0) as client:
                 await client.get_trending()
             assert route.calls[0].request.headers["Authorization"] == "Bearer my-v4-token"
 
     async def test_user_agent_sent(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
-            route = router.post("/").respond(
-                200, json=_make_graphql_response([])
-            )
+            route = router.post("/").respond(200, json=_make_graphql_response([]))
             async with AniListClient(rate_limit_per_second=0) as client:
                 await client.get_trending()
             ua = route.calls[0].request.headers["User-Agent"]
@@ -567,14 +533,10 @@ class TestRetry:
                 side_effect=[
                     httpx.Response(503, text="upstream down"),
                     httpx.Response(503, text="still down"),
-                    httpx.Response(
-                        200, json=_make_graphql_response(SAMPLE_TRENDING[:1])
-                    ),
+                    httpx.Response(200, json=_make_graphql_response(SAMPLE_TRENDING[:1])),
                 ]
             )
-            async with AniListClient(
-                rate_limit_per_second=0, max_retries=3
-            ) as client:
+            async with AniListClient(rate_limit_per_second=0, max_retries=3) as client:
                 results = await client.get_trending()
             assert route.call_count == 3
             assert len(results) == 1
@@ -582,9 +544,7 @@ class TestRetry:
     async def test_5xx_exhausted_raises_source_error(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
             route = router.post("/").mock(side_effect=[httpx.Response(500)] * 5)
-            async with AniListClient(
-                rate_limit_per_second=0, max_retries=3
-            ) as client:
+            async with AniListClient(rate_limit_per_second=0, max_retries=3) as client:
                 with pytest.raises(SourceError, match="重试 3 次后仍失败"):
                     await client.get_trending()
             # 1 + 2 retry = 3
@@ -595,14 +555,10 @@ class TestRetry:
             route = router.post("/").mock(
                 side_effect=[
                     httpx.Response(429, text="rate limit"),
-                    httpx.Response(
-                        200, json=_make_graphql_response(SAMPLE_TRENDING[:1])
-                    ),
+                    httpx.Response(200, json=_make_graphql_response(SAMPLE_TRENDING[:1])),
                 ]
             )
-            async with AniListClient(
-                rate_limit_per_second=0, max_retries=3
-            ) as client:
+            async with AniListClient(rate_limit_per_second=0, max_retries=3) as client:
                 results = await client.get_trending()
             assert route.call_count == 2
             assert len(results) == 1
@@ -610,9 +566,7 @@ class TestRetry:
     async def test_429_exhausted_raises(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
             route = router.post("/").mock(side_effect=[httpx.Response(429)] * 5)
-            async with AniListClient(
-                rate_limit_per_second=0, max_retries=2
-            ) as client:
+            async with AniListClient(rate_limit_per_second=0, max_retries=2) as client:
                 with pytest.raises(SourceError, match="重试 2 次后仍失败"):
                     await client.get_trending()
             assert route.call_count == 2
@@ -620,9 +574,7 @@ class TestRetry:
     async def test_4xx_no_retry(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
             route = router.post("/").respond(400, text="bad query")
-            async with AniListClient(
-                rate_limit_per_second=0, max_retries=3
-            ) as client:
+            async with AniListClient(rate_limit_per_second=0, max_retries=3) as client:
                 with pytest.raises(SourceError, match="400"):
                     await client.get_trending()
             assert route.call_count == 1
@@ -650,9 +602,7 @@ class TestRetry:
                     "data": None,
                 },
             )
-            async with AniListClient(
-                rate_limit_per_second=0, max_retries=3
-            ) as client:
+            async with AniListClient(rate_limit_per_second=0, max_retries=3) as client:
                 with pytest.raises(SourceError, match="GraphQL 错误"):
                     await client.get_trending()
             # errors → 不重试
@@ -661,9 +611,7 @@ class TestRetry:
     async def test_non_json_response_raises(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
             route = router.post("/").respond(200, text="<html>not json</html>")
-            async with AniListClient(
-                rate_limit_per_second=0, max_retries=3
-            ) as client:
+            async with AniListClient(rate_limit_per_second=0, max_retries=3) as client:
                 with pytest.raises(SourceError, match="非 JSON"):
                     await client.get_trending()
             assert route.call_count == 1
@@ -681,26 +629,19 @@ class TestRegistry:
 @pytest.mark.asyncio
 class TestAniListAnimeSource:
     async def test_from_env_with_token(self) -> None:
-        env = {
-            k: v for k, v in os.environ.items() if k != "ANILIST_TOKEN"
-        }
+        env = {k: v for k, v in os.environ.items() if k != "ANILIST_TOKEN"}
         env["ANILIST_TOKEN"] = "test-token-123"
         with patch.dict(os.environ, env, clear=True):
             src = AniListAnimeSource.from_env()
             try:
                 assert src._client is not None
                 assert src._client.is_authenticated is True
-                assert (
-                    src._client._client.headers["Authorization"]
-                    == "Bearer test-token-123"
-                )
+                assert src._client._client.headers["Authorization"] == "Bearer test-token-123"
             finally:
                 await src.aclose()
 
     async def test_from_env_without_token(self) -> None:
-        env = {
-            k: v for k, v in os.environ.items() if k != "ANILIST_TOKEN"
-        }
+        env = {k: v for k, v in os.environ.items() if k != "ANILIST_TOKEN"}
         with patch.dict(os.environ, env, clear=True):
             src = AniListAnimeSource.from_env()
             try:
@@ -719,15 +660,9 @@ class TestAniListAnimeSource:
             # 按变量区分 query 类型不现实,直接用 side_effect 顺序匹配
             router.post("/").mock(
                 side_effect=[
-                    httpx.Response(
-                        200, json=_make_graphql_response(SAMPLE_TRENDING)
-                    ),  # trending
-                    httpx.Response(
-                        200, json=_make_graphql_response(SAMPLE_UPCOMING)
-                    ),  # upcoming
-                    httpx.Response(
-                        200, json=_make_airing_response(SAMPLE_AIRING)
-                    ),  # airing
+                    httpx.Response(200, json=_make_graphql_response(SAMPLE_TRENDING)),  # trending
+                    httpx.Response(200, json=_make_graphql_response(SAMPLE_UPCOMING)),  # upcoming
+                    httpx.Response(200, json=_make_airing_response(SAMPLE_AIRING)),  # airing
                 ]
             )
             async with AniListClient(rate_limit_per_second=0) as client:
@@ -754,15 +689,11 @@ class TestAniListAnimeSource:
             # 只允许 trending 调用一次
             route = router.post("/").mock(
                 side_effect=[
-                    httpx.Response(
-                        200, json=_make_graphql_response(SAMPLE_TRENDING)
-                    ),
+                    httpx.Response(200, json=_make_graphql_response(SAMPLE_TRENDING)),
                 ]
             )
             async with AniListClient(rate_limit_per_second=0) as client:
-                src = AniListAnimeSource(
-                    config={"options": {"sections": ["trending"]}}
-                )
+                src = AniListAnimeSource(config={"options": {"sections": ["trending"]}})
                 src._client = client
                 contents = await src.fetch()
 
@@ -773,9 +704,7 @@ class TestAniListAnimeSource:
     async def test_fetch_failure_propagates(self) -> None:
         with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
             router.post("/").mock(side_effect=[httpx.Response(500)] * 5)
-            async with AniListClient(
-                rate_limit_per_second=0, max_retries=2
-            ) as client:
+            async with AniListClient(rate_limit_per_second=0, max_retries=2) as client:
                 src = AniListAnimeSource(config={"options": {}})
                 src._client = client
                 with pytest.raises(SourceError, match="重试 2 次后仍失败"):
@@ -793,15 +722,11 @@ class TestCliIntegration:
         from cineradar.cli import main
 
         runner = CliRunner()
-        env = {
-            k: v for k, v in os.environ.items() if k != "ANILIST_TOKEN"
-        }
+        env = {k: v for k, v in os.environ.items() if k != "ANILIST_TOKEN"}
         with patch.dict(os.environ, env, clear=True):
             # 不需要 db 也能跑到 source 构造这一步(我们故意传错 source)
             # — 我们主要验证 CLI 认识 'anilist' 这个 source
-            result = runner.invoke(
-                main, ["list-sources"]
-            )
+            result = runner.invoke(main, ["list-sources"])
         # list-sources 应当包含 anilist
         assert "anilist" in result.output
         assert result.exit_code == 0
@@ -813,17 +738,13 @@ class TestCliIntegration:
         from cineradar.cli import main
 
         runner = CliRunner()
-        env = {
-            k: v for k, v in os.environ.items() if k != "ANILIST_TOKEN"
-        }
+        env = {k: v for k, v in os.environ.items() if k != "ANILIST_TOKEN"}
         with patch.dict(os.environ, env, clear=True):
             # 拦截 AniList GraphQL 端点,模拟 500 — 确认 CLI 走 SourceError
             # → pipeline 捕获 → exit 1,且 stderr 不带 Traceback
             with respx.mock(base_url=BASE_URL, assert_all_called=False) as router:
                 router.post("/").respond(500, text="upstream down")
-                result = runner.invoke(
-                    main, ["run-once", "--source", "anilist"]
-                )
+                result = runner.invoke(main, ["run-once", "--source", "anilist"])
         combined = (result.output or "") + (result.stderr or "")
         assert "Traceback" not in combined
         # SourceError 被 pipeline 捕获 → exit 1("本轮有失败")

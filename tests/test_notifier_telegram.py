@@ -103,16 +103,22 @@ class TestMessageFormatting:
         # 中文不是特殊字符,原样保留
         assert _escape_markdownv2("黑客帝国") == "黑客帝国"
 
-    def test_message_contains_card_header(self, notifier: TelegramNotifier, sample_content: Content) -> None:
+    def test_message_contains_card_header(
+        self, notifier: TelegramNotifier, sample_content: Content
+    ) -> None:
         text = notifier._format_message(sample_content)
         assert "🎬 *新片速递*" in text
 
-    def test_message_title_bold_and_escaped(self, notifier: TelegramNotifier, sample_content: Content) -> None:
+    def test_message_title_bold_and_escaped(
+        self, notifier: TelegramNotifier, sample_content: Content
+    ) -> None:
         text = notifier._format_message(sample_content)
         # 标题在 *《》* 中,MarkdownV2 渲染为粗体
         assert "*《黑客帝国》*" in text
 
-    def test_message_original_title_in_italic_parens(self, notifier: TelegramNotifier, sample_content: Content) -> None:
+    def test_message_original_title_in_italic_parens(
+        self, notifier: TelegramNotifier, sample_content: Content
+    ) -> None:
         text = notifier._format_message(sample_content)
         # 英文原标题应在斜体内,且外层括号被转义
         assert r"\(_The Matrix_\)" in text
@@ -233,6 +239,7 @@ class TestRegistration:
 
 class TestApiCalls:
     pytestmark = pytest.mark.asyncio
+
     async def test_send_posts_to_sendmessage(
         self, notifier: TelegramNotifier, sample_content: Content
     ) -> None:
@@ -248,6 +255,7 @@ class TestApiCalls:
             # 校验 payload
             first_payload = route.calls[0].request.content
             import json as _json
+
             body = _json.loads(first_payload)
             assert body["chat_id"] == "1001"
             assert body["parse_mode"] == "MarkdownV2"
@@ -280,6 +288,7 @@ class TestApiCalls:
             chat_ids_sent = []
             for call in route.calls:
                 import json as _json
+
                 body = _json.loads(call.request.content)
                 chat_ids_sent.append(body["chat_id"])
             assert chat_ids_sent == ["1001", "1002"]
@@ -305,6 +314,7 @@ class TestApiCalls:
 
 class TestRetry:
     pytestmark = pytest.mark.asyncio
+
     async def test_429_retries_with_retry_after(
         self, notifier: TelegramNotifier, sample_content: Content
     ) -> None:
@@ -406,6 +416,7 @@ class TestRetry:
 
 class TestRateLimit:
     pytestmark = pytest.mark.asyncio
+
     async def test_rate_limiter_acquire_basic(self) -> None:
         limiter = telegram_mod._SlidingWindowLimiter(max_per_second=5)
         # 连续 5 次 acquire 应该在 1s 内能完成
@@ -413,6 +424,7 @@ class TestRateLimit:
             await limiter.acquire()
         # 第 6 次会触发等待
         import time as _time
+
         start = _time.monotonic()
         await limiter.acquire()
         elapsed = _time.monotonic() - start
@@ -431,9 +443,8 @@ class TestRateLimit:
 
 class TestSend:
     pytestmark = pytest.mark.asyncio
-    async def test_test_send_ok(
-        self, notifier: TelegramNotifier
-    ) -> None:
+
+    async def test_test_send_ok(self, notifier: TelegramNotifier) -> None:
         with respx.mock(base_url=TELEGRAM_API_BASE) as router:
             route = router.post("/bot123:ABC-DEF_test_token/sendMessage").mock(
                 return_value=Response(200, json={"ok": True})
@@ -443,6 +454,7 @@ class TestSend:
             assert route.call_count == 2  # 2 个 chat
 
             import json as _json
+
             body = _json.loads(route.calls[0].request.content)
             assert "测试消息" in body["text"]
             assert body["parse_mode"] == "MarkdownV2"

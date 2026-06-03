@@ -189,7 +189,8 @@ uv run python -m cineradar run-once --source trakt --source tmdb --mock-data
 ```yaml
 sources:
   trakt:
-    enabled: true
+    enabled: false                       # raw intent — 默认不要让无 key 环境报 exit 2
+    enabled_mode: auto                   # auto/always/never:auto = 运行时检查凭据再决定
     type: movie
     schedule: "0 11 * * *"
     client_id_env: TRAKT_CLIENT_ID
@@ -199,8 +200,30 @@ sources:
       sections: [trending, popular]   # 可加 anticipated
 ```
 
-在 `config/local.yaml` 里覆盖 `limit` / `sections`,无需改 `.env`。
+在 `config/local.yaml` 里覆盖 `limit` / `sections` / `enabled_mode`,无需改 `.env`。
 填好 `.env` 即可启用真实 API。
+
+### 8.1 `enabled_mode` 三种模式(P1#6)
+
+| 模式 | 行为 | 典型用法 |
+| --- | --- | --- |
+| `auto` (默认) | 启动时检查 `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET` 是否都设;**都设** → 视为 enabled;**任一缺失** → `run-once` 跳过 + WARN,exit 0 | CI / 容器环境(没 key 时 `--source all` 不会因为 Trakt 缺凭据报 exit 2) |
+| `always` | 强制 enabled=True;CLI 会照常构造 `TraktSource`,无 key 时由 `TraktSource.from_env()` 抛 `SourceError` → exit 2(用户自负责) | 临时调试:用户**明确**知道 key 不可用也要看错误链 |
+| `never` | 强制 enabled=False;CLI 静默跳过,无 WARN | 单源项目 / 长期不再用 Trakt |
+
+`auto` 模式示例输出(无 key):
+
+```bash
+$ python -m cineradar run-once --source all
+[INFO] --source all 展开为: ['tmdb', 'tvdb', 'anilist']
+[WARN] --source 'trakt' 在 enabled_mode=auto 下不可用:sources.trakt 缺少必需环境变量: TRAKT_CLIENT_ID, TRAKT_CLIENT_SECRET。设置后重试,或把 enabled_mode 改成 'never'。
+[INFO] 1 个 source 因 enabled_mode=auto 且缺凭据 / 配置被跳过:['trakt']
+
+Pipeline result:
+  ... (tmdb / tvdb / anilist 的结果)
+```
+
+退出码 0 — Trakt 缺 key 是**预期**状态,不算错误。
 
 ---
 

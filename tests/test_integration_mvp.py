@@ -183,9 +183,7 @@ class TestEndToEndHappyPath:
 
         # ---- content 表应有 7 条 ----
         async with session_factory() as session:
-            count = (
-                await session.execute(select(func.count()).select_from(Content))
-            ).scalar_one()
+            count = (await session.execute(select(func.count()).select_from(Content))).scalar_one()
             assert count == 7
 
         # ---- content_notified 表应有 7 条 success 记录 ----
@@ -200,9 +198,7 @@ class TestEndToEndHappyPath:
             content_ids = {r.content_id for r in rows}
             assert len(content_ids) == 7
 
-    async def test_runresult_table_format(
-        self, pipeline_components: dict[str, Any]
-    ) -> None:
+    async def test_runresult_table_format(self, pipeline_components: dict[str, Any]) -> None:
         result = RunResult(fetched=10, new=8, deduplicated=2, notified=8, failed=0)
         out = result.to_table()
         # 表格是 left-aligned 多列宽填充,检查子串即可
@@ -213,9 +209,7 @@ class TestEndToEndHappyPath:
         assert "failed" in out and "0" in out
         assert "Pipeline result:" in out
 
-    async def test_runresult_with_errors(
-        self, pipeline_components: dict[str, Any]
-    ) -> None:
+    async def test_runresult_with_errors(self, pipeline_components: dict[str, Any]) -> None:
         result = RunResult(errors=["source failed"])
         out = result.to_table()
         assert "Errors (1):" in out
@@ -319,9 +313,7 @@ class TestExceptionIsolation:
         assert failing_src.fetch_calls == 1
         # DB 仍然是空的
         async with session_factory() as session:
-            count = (
-                await session.execute(select(func.count()).select_from(Content))
-            ).scalar_one()
+            count = (await session.execute(select(func.count()).select_from(Content))).scalar_one()
             assert count == 0
 
     async def test_notifier_raised_is_caught_and_recorded(
@@ -438,17 +430,13 @@ class TestNotifyDedupWindow:
 
         backdated = datetime.utcnow() - timedelta(hours=25)
         async with session_factory() as session:
-            for row in (
-                await session.execute(select(ContentNotified))
-            ).scalars():
+            for row in (await session.execute(select(ContentNotified))).scalars():
                 row.notified_at = backdated
             await session.commit()
 
         # 直接校验查询逻辑:窗口内应找不到任何 success
         pl2 = ContentPipeline(**pipeline_components)
-        any_recent = await pl2._find_recent_success(
-            content_id=1, within_hours=24
-        )
+        any_recent = await pl2._find_recent_success(content_id=1, within_hours=24)
         assert any_recent is False  # 25h 前的不在 24h 窗口内
 
 
